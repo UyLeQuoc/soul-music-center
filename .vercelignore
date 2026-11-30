@@ -1,0 +1,9 @@
+# Không bao giờ upload: khoá bí mật và dữ liệu thật của app cũ
+.env
+.env.*
+legacy/
+backups/
+scripts/
+supabase/
+node_modules/
+dist/

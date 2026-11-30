@@ -1,0 +1,189 @@
+export type Role = "admin" | "staff"
+
+export interface Profile {
+  id: string
+  email: string
+  full_name: string
+  role: Role
+  active: boolean
+  created_at: string
+}
+
+export interface Settings {
+  id: 1
+  center_name: string
+  address: string
+  default_maker: string
+  late_grace_min: number
+  late_penalty_pct: number
+  bank_code: string
+  bank_account: string
+  bank_holder: string
+  extra: Record<string, unknown>
+  updated_at?: string | null
+}
+
+export interface RowMeta {
+  meta: Record<string, unknown>
+  created_at?: string | null
+  created_by?: string | null
+  updated_at?: string | null
+  updated_by?: string | null
+}
+
+export interface SoftRow extends RowMeta {
+  id: string
+  deleted_at?: string | null
+  deleted_by?: string | null
+}
+
+export interface Teacher extends SoftRow {
+  name: string
+  phone: string
+  rate_1on1: number
+  rate_group: number
+}
+
+export interface Staff extends SoftRow {
+  name: string
+  phone: string
+  role: string
+}
+
+export interface Lead extends SoftRow {
+  seq: string
+  name: string
+  phone: string
+  parent: string
+  subject: string
+  status: string
+  advisor: string
+  contact_date: string | null
+  follow_up_date: string | null
+  note: string
+  converted: boolean
+  converted_date: string | null
+}
+
+export interface Student extends SoftRow {
+  name: string
+  phone: string
+  parent: string
+  subject: string
+  level: string
+  package_sessions: number
+  package_fee: number
+  opening_balance: number
+  code: string
+  code_manual: boolean
+  reg_year: number | null
+  lead_id: string | null
+}
+
+export interface ClassRow extends SoftRow {
+  subject: string
+  student_ids: string[]
+  teacher_id: string | null
+  weekday: number
+  start_time: string
+  end_time: string
+  room: string
+  level: string
+  note: string
+  is_full: boolean
+}
+
+/** Trạng thái GV của buổi: '' chưa · P có dạy · M dạy bù · A vắng */
+export type TeacherStatus = "" | "P" | "M" | "A"
+/** Trạng thái HV: P có mặt · L phép · A không phép · B học bù */
+export type MarkStatus = "P" | "L" | "A" | "B"
+
+export interface AttendanceSession extends RowMeta {
+  session_date: string
+  class_id: string
+  teacher_id: string | null
+  teacher_status: TeacherStatus
+  arrival_time: string
+}
+
+export interface AttendanceMark {
+  session_date: string
+  class_id: string
+  student_id: string
+  status: MarkStatus
+  updated_at?: string | null
+  updated_by?: string | null
+}
+
+export interface Invoice extends SoftRow {
+  student_id: string
+  issue_date: string
+  kind: "new" | "renew"
+  sessions: number
+  base_fee: number
+  discount_pct: number
+  deduction: number
+  amount: number
+  paid: boolean
+  paid_date: string | null
+  method: string
+  collector: string
+  maker: string
+  advisor: string
+  note: string
+}
+
+export interface ExtraShift extends SoftRow {
+  shift_date: string
+  teacher_id: string
+  kind: "1" | "g"
+  hours: number
+  note: string
+}
+
+export interface StaffShift extends SoftRow {
+  staff_id: string
+  shift_date: string
+  shift: string
+  start_time: string
+  end_time: string
+  note: string
+}
+
+export interface AuditEntry {
+  id: number
+  at: string
+  actor: string | null
+  actor_name: string
+  table_name: string
+  row_key: string
+  action: "insert" | "update" | "delete" | "trash" | "restore"
+  old_data: Record<string, unknown> | null
+  new_data: Record<string, unknown> | null
+}
+
+/** Toàn bộ dữ liệu nghiệp vụ, nạp một lần (dữ liệu nhỏ) rồi tính toán ở client như app cũ. */
+export interface Db {
+  settings: Settings
+  teachers: Teacher[]
+  staff: Staff[]
+  leads: Lead[]
+  students: Student[]
+  classes: ClassRow[]
+  sessions: AttendanceSession[]
+  marks: AttendanceMark[]
+  invoices: Invoice[]
+  extraShifts: ExtraShift[]
+  staffShifts: StaffShift[]
+  profiles: Profile[]
+}
+
+export type SoftTable =
+  | "teachers"
+  | "staff"
+  | "leads"
+  | "students"
+  | "classes"
+  | "invoices"
+  | "extra_shifts"
+  | "staff_shifts"

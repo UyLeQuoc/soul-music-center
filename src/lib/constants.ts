@@ -1,0 +1,61 @@
+export const SUBJECTS = [
+  "Piano nhóm",
+  "Piano 1/1",
+  "Guitar nhóm",
+  "Guitar 1/1",
+  "CLB Piano",
+  "Trải nghiệm",
+  "Drum 1/1",
+  "Drum nhóm",
+  "Vocal nhóm",
+  "Vocal 1/1",
+  "Ukulele nhóm",
+  "Ukulele 1/1",
+  "Khác",
+]
+
+export const LEVELS = ["Basics", "Nâng cao 1", "Nâng cao 2", "Nâng cao 3", "Nâng cao 4", "Nâng cao 5"]
+export const ROOMS = ["Trong", "Sảnh", "Tại nhà"]
+export const STAFF_ROLES = ["Quản lý", "Lễ tân"]
+export const SHIFTS: Record<string, [string, string]> = {
+  Sáng: ["08:00", "12:00"],
+  Chiều: ["13:00", "17:00"],
+  Tối: ["17:00", "21:00"],
+}
+export const LEAD_STATUSES = ["Chưa phản hồi", "Đang tư vấn", "Thành công", "Không thành công"]
+export const PAY_METHODS = ["Chuyển khoản", "Tiền mặt"]
+/** Lớp nhóm tối đa 4 học viên, lớp 1/1 đúng 1. */
+export const MAX_GROUP = 4
+
+/** Mã môn trong mã học viên và nội dung chuyển khoản. */
+export const SUBJECT_CODE: Record<string, string> = {
+  "Piano 1/1": "P1",
+  "Piano nhóm": "PN",
+  "Guitar 1/1": "G1",
+  "Guitar nhóm": "GN",
+  "CLB Piano": "CLB",
+  "Trải nghiệm": "TN",
+  "Drum 1/1": "D1",
+  "Drum nhóm": "DN",
+  "Vocal nhóm": "VN",
+  "Vocal 1/1": "V1",
+  "Ukulele nhóm": "UN",
+  "Ukulele 1/1": "U1",
+  Khác: "K",
+}
+
+/** Sắc theo nhạc cụ (Tinted, P17): chỉ cho chấm màu, không cho chữ. */
+export const subjectDot = (subject: string) => {
+  const s = subject.toLowerCase()
+  if (s.includes("piano")) return "bg-cat-1"
+  if (s.includes("guitar")) return "bg-cat-2"
+  if (s.includes("drum")) return "bg-cat-4"
+  if (s.includes("vocal")) return "bg-cat-5"
+  if (s.includes("ukulele")) return "bg-cat-6"
+  return "bg-muted/50"
+}
+
+export const MARK_LABEL = { P: "Có mặt", L: "Phép", A: "Không phép", B: "Học bù" } as const
+/** Mã một chữ trong bảng tháng, giữ như sổ cũ: C · P · K · B */
+export const MARK_CODE = { P: "C", L: "P", A: "K", B: "B" } as const
+export const TEACHER_STATUS_LABEL = { "": "Chưa điểm danh", P: "Có dạy", M: "Dạy bù", A: "Vắng" } as const

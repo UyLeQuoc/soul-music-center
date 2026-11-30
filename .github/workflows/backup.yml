@@ -1,0 +1,29 @@
+# Sao lưu database Supabase mỗi đêm (1:00 giờ Việt Nam), giữ 90 ngày trong mục Actions → Artifacts.
+# Cần một secret: SUPABASE_DB_URL = chuỗi kết nối "Session pooler" (Supabase Dashboard → Connect).
+# Khôi phục: pg_restore --clean --if-exists --no-owner -d "<chuỗi kết nối>" public.dump
+name: Sao lưu database
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    container: postgres:17
+    steps:
+      - name: Xuất dữ liệu
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          test -n "$DB_URL" || { echo "Chưa đặt secret SUPABASE_DB_URL"; exit 1; }
+          mkdir -p backup
+          pg_dump "$DB_URL" --no-owner --no-privileges --schema=public -Fc -f backup/public.dump
+          pg_dump "$DB_URL" --no-owner --no-privileges --data-only --table=auth.users --table=auth.identities -f backup/auth-users.sql
+          ls -la backup
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soul-backup-${{ github.run_number }}
+          path: backup/
+          retention-days: 90
