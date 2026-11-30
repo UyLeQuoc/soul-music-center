@@ -75,6 +75,13 @@ Deno.serve(async (req) => {
     if (typeof body.active === "boolean") patch.active = body.active
     if ((patch.role === "staff" || patch.active === false) && (await wouldRemoveLastAdmin(id)))
       return json({ error: "Cần giữ ít nhất một quản trị viên đang hoạt động" }, 400)
+    if (typeof body.email === "string" && body.email.trim()) {
+      const email = body.email.trim().toLowerCase()
+      if (!/^\S+@\S+\.\S+$/.test(email)) return json({ error: "Email không hợp lệ" }, 400)
+      const { error: emErr } = await admin.auth.admin.updateUserById(id, { email, email_confirm: true })
+      if (emErr) return json({ error: /already/i.test(emErr.message) ? "Email này đã có tài khoản" : emErr.message }, 400)
+      patch.email = email
+    }
     const { error } = await admin.from("profiles").update(patch).eq("id", id)
     if (error) return json({ error: error.message }, 400)
     if (typeof patch.active === "boolean") {

@@ -1,14 +1,17 @@
 /* Điểm danh theo ngày — việc chính hằng ngày.
    HV: Có mặt (trừ buổi) · Phép (không trừ) · Không phép (trừ buổi) · Học bù (trừ buổi). Bấm lại nút đang chọn để bỏ.
    GV: tự "Có dạy" khi có HV C/K/B; chọn tay Dạy bù / Vắng; đổi GV = dạy thay cho riêng ngày đó. */
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
-import { CalendarX2, CheckCheck, Clock, Plus, Trash2 } from "lucide-react"
+import { CalendarX2, Check, CheckCheck, ChevronsDownUp, Clock, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
-import { Badge, Card, DateNav, DatePicker, EmptyState, Subject, TimeInput, dayTitle } from "@/components/common"
+import { Badge, Card, DateNav, DatePicker, EmptyState, Subject, TimeInput } from "@/components/common"
+import { useNow } from "@/components/overview/use-now"
+import { Segmented } from "@/components/schedule/shared"
+import { StudentLink } from "@/components/student-panel"
 import { FormDialog } from "@/components/form-dialog"
 import { MARK_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
@@ -21,7 +24,7 @@ import {
   rate,
   sessionTeacherId,
 } from "@/lib/domain"
-import { hoursFmt, money, pad, today, weekday } from "@/lib/format"
+import { hoursFmt, money, pad, timeToMin, today, weekday } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow, MarkStatus, TeacherStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -37,12 +40,23 @@ const T_STATUS: { v: TeacherStatus; label: string }[] = [
   { v: "M", label: "Dạy bù" },
   { v: "A", label: "Vắng" },
 ]
+const MARK_TONE = { P: "success", L: "warning", A: "danger", B: "primary" } as const
+type Timing = "live" | "soon" | null
+
 const nowHHMM = () => {
   const d = new Date()
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function ClassCard({ c, date }: { c: ClassRow; date: string }) {
+function ClassCard({ c, date, timing, collapsed, onOpen, onTouch, onCollapse }: {
+  c: ClassRow
+  date: string
+  timing: Timing
+  collapsed: boolean
+  onOpen: () => void
+  onTouch: () => void
+  onCollapse: () => void
+}) {
   const m = useM()
   const mut = useMutations()
   const s = m.session(date, c.id)
@@ -57,9 +71,50 @@ function ClassCard({ c, date }: { c: ClassRow; date: string }) {
   const lm = lateMinutes(s, c)
   const ded = teacher ? lateDeduction(m.settings, lm, teacher, classType(c)) : 0
   const setSession = (changes: Parameters<typeof mut.setSession>[4]) => mut.setSession(date, c.id, c.teacher_id, s, changes)
+  const timingBadge = timing === "live" ? <Badge tone="primary">Đang học</Badge> : timing === "soon" ? <Badge>Sắp học</Badge> : null
+
+  if (collapsed)
+    return (
+      <Card id={`lop-${c.id}`} className="scroll-mt-36">
+        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <span className="mt-0.5 w-11 shrink-0 text-sm font-semibold text-muted tabular-nums">{c.start_time}</span>
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <Subject name={c.subject} className="font-medium" />
+                <Badge tone="success">
+                  <Check className="size-3" aria-hidden /> Đã điểm danh
+                </Badge>
+                {timingBadge}
+              </p>
+              <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                {students.map((x) => {
+                  const st = marks.get(x!.id)
+                  return (
+                    <span key={x!.id} className="inline-flex min-w-0 items-center gap-1.5 text-xs">
+                      <StudentLink id={x!.id} name={x!.name} className="min-h-6 font-normal" />
+                      {st ? <Badge tone={MARK_TONE[st]}>{MARK_LABEL[st]}</Badge> : null}
+                    </span>
+                  )
+                })}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 pl-14 sm:pl-0">
+            <span className="min-w-0 truncate text-xs text-muted">
+              {off ? "GV nghỉ" : teacher?.name ?? "Chưa có GV"}
+              {sub ? " (dạy thay)" : ""}
+            </span>
+            <Button size="sm" onClick={onOpen} className="ml-auto sm:ml-0">
+              Mở lại
+            </Button>
+          </div>
+        </div>
+      </Card>
+    )
 
   return (
-    <Card className="overflow-hidden">
+    <Card id={`lop-${c.id}`} className={cn("scroll-mt-36 overflow-hidden", timing === "live" && "border-primary/30")}>
       <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:px-5 lg:flex-row lg:items-center">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span className="mt-0.5 shrink-0 text-sm font-semibold tabular-nums">
@@ -69,7 +124,20 @@ function ClassCard({ c, date }: { c: ClassRow; date: string }) {
           <div className="min-w-0">
             <p className="text-sm font-medium text-pretty">
               <Subject name={c.subject} className="mr-1.5 align-middle font-semibold" />
-              <span className="text-foreground/80">· {students.map((x) => x!.name).join(", ") || "Chưa có học viên"}</span>
+              {timingBadge ? <span className="mr-1.5 inline-block align-middle">{timingBadge}</span> : null}
+              {students.length ? (
+                students.map((x, i) => (
+                  <span key={x!.id}>
+                    <span className="whitespace-nowrap">
+                      {i === 0 ? <span className="font-normal text-muted">· </span> : null}
+                      <StudentLink id={x!.id} name={x!.name} className="min-h-6 align-middle font-normal text-foreground/80" />
+                      {i < students.length - 1 ? <span className="font-normal text-muted">,</span> : null}
+                    </span>{" "}
+                  </span>
+                ))
+              ) : (
+                <span className="font-normal text-muted">· Chưa có học viên</span>
+              )}
             </p>
             <p className="mt-0.5 truncate text-xs text-muted">
               {[c.room, c.level, c.note].filter(Boolean).join(" · ") || "—"}
@@ -166,7 +234,7 @@ function ClassCard({ c, date }: { c: ClassRow; date: string }) {
             return (
               <li key={x.id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:px-5">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="truncate text-sm font-medium">{x.name}</span>
+                  <StudentLink id={x.id} name={x.name} className="min-h-6 text-sm" />
                   <span className={cn("shrink-0 text-xs tabular-nums", rem <= 1 ? "font-medium text-[var(--error-strong)]" : "text-muted")}>còn {rem} buổi</span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 sm:flex" role="group" aria-label={`Điểm danh ${x.name}`}>
@@ -175,9 +243,12 @@ function ClassCard({ c, date }: { c: ClassRow; date: string }) {
                       key={o.v}
                       type="button"
                       aria-pressed={cur === o.v}
-                      onClick={() => void mut.setMark(date, c.id, x.id, cur === o.v ? null : o.v)}
+                      onClick={() => {
+                        onTouch()
+                        void mut.setMark(date, c.id, x.id, cur === o.v ? null : o.v)
+                      }}
                       className={cn(
-                        "h-9 cursor-pointer rounded-lg border px-1 text-xs leading-tight font-medium transition-colors sm:min-w-[84px] sm:px-2.5 sm:whitespace-nowrap",
+                        "h-9 cursor-pointer rounded-lg border px-0.5 text-[11px] leading-tight font-medium whitespace-nowrap transition-colors sm:min-w-[84px] sm:px-2.5 sm:text-xs",
                         cur === o.v ? o.on : "border-border-strong bg-surface text-muted hover:bg-button-hover hover:text-foreground",
                       )}
                     >
@@ -202,10 +273,18 @@ function ClassCard({ c, date }: { c: ClassRow; date: string }) {
             size="sm"
             variant="ghost"
             className="ml-auto"
-            onClick={() => void mut.setMarks(date, c.id, students.map((x) => x!.id), "P")}
+            onClick={() => {
+              onTouch()
+              void mut.setMarks(date, c.id, students.map((x) => x!.id), "P")
+            }}
           >
             <CheckCheck /> Tất cả có mặt
           </Button>
+          {done === students.length ? (
+            <Button size="sm" variant="ghost" onClick={onCollapse}>
+              <ChevronsDownUp /> Thu gọn
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </Card>
@@ -270,40 +349,114 @@ function ExtraShifts({ date }: { date: string }) {
 
 export default function AttendancePage() {
   const m = useM()
+  const now = useNow()
   const [params, setParams] = useSearchParams()
   const date = params.get("ngay") ?? today()
   const setDate = (d: string) => setParams((p) => (p.set("ngay", d), p), { replace: true })
   const [showAll, setShowAll] = useState(false)
+  const [filter, setFilter] = useState<"all" | "todo">("all")
+  /** Mở / thu gọn tay theo từng lớp, chỉ trong ngày đang xem. true = mở, false = thu gọn. */
+  const [override, setOverride] = useState<{ date: string; map: Record<string, boolean> }>({ date, map: {} })
+  const ov = override.date === date ? override.map : {}
+  const setOv = (id: string, v: boolean) => setOverride({ date, map: { ...ov, [id]: v } })
   const wd = weekday(date)
+  const isToday = date === now.date
   const list = useMemo(
     () => m.classes.filter((c) => showAll || c.weekday === wd).sort((a, b) => a.start_time.localeCompare(b.start_time) || a.subject.localeCompare(b.subject)),
     [m.classes, showAll, wd],
   )
-  const doneCount = list.filter((c) => effectiveTeacherStatus(m, date, c.id) || m.marks(date, c.id).size).length
+  /** Xong = mọi học viên đã có điểm danh (lớp không học viên: đã điểm danh GV). */
+  const isDone = (c: ClassRow) => {
+    const ids = c.student_ids.filter((id) => m.student(id) && !m.student(id)!.deleted_at)
+    const mk = m.marks(date, c.id)
+    return ids.length ? ids.every((id) => mk.has(id)) : !!effectiveTeacherStatus(m, date, c.id)
+  }
+  const doneIds = new Set(list.filter(isDone).map((c) => c.id))
+  const todoCount = list.length - doneIds.size
+  const shown = filter === "todo" ? list.filter((c) => !doneIds.has(c.id)) : list
+  const timingOf = (c: ClassRow): Timing => {
+    if (!isToday) return null
+    const st = timeToMin(c.start_time) ?? 0
+    const en = timeToMin(c.end_time) ?? 0
+    if (now.minutes >= st && now.minutes < en) return "live"
+    if (st > now.minutes && st - now.minutes <= 60) return "soon"
+    return null
+  }
+
+  // Mở trang hôm nay: cuộn tới lớp đang học, không có thì lớp sắp tới gần nhất (một lần mỗi ngày đang xem).
+  const scrolledFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isToday || showAll || scrolledFor.current === date || !list.length) return
+    scrolledFor.current = date
+    const target = list.find((c) => (timeToMin(c.end_time) ?? 0) > now.minutes)
+    if (!target || target.id === list[0].id) return
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    requestAnimationFrame(() => document.getElementById(`lop-${target.id}`)?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }))
+  }, [isToday, showAll, date, list, now.minutes])
+
+  const filterControl = (
+    <Segmented
+      label="Lọc lớp"
+      value={filter}
+      onChange={setFilter}
+      options={[
+        { value: "all", label: <>Tất cả <span className="tabular-nums">{list.length}</span></> },
+        { value: "todo", label: <>Chưa điểm danh <span className="tabular-nums">{todoCount}</span></> },
+      ]}
+    />
+  )
+  const showAllControl = (
+    <label className="flex cursor-pointer items-center gap-2 text-sm whitespace-nowrap">
+      <Switch checked={showAll} onCheckedChange={setShowAll} />
+      Hiện tất cả lớp
+    </label>
+  )
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <DateNav value={date} onChange={setDate} label={<span className="hidden sm:inline">{dayTitle(date)}</span>} />
-        <div className="flex flex-wrap items-center gap-3 lg:ml-auto">
-          <DatePicker value={date} onChange={(d) => d && setDate(d)} className="w-52 sm:hidden" />
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
-            <Switch checked={showAll} onCheckedChange={setShowAll} />
-            Hiện tất cả lớp
-          </label>
+      <div className="sticky top-16 z-10 -mx-4 -my-2 flex items-center gap-3 bg-background px-4 py-2 sm:-mx-6 sm:px-6">
+        <DateNav
+          value={date}
+          onChange={setDate}
+          label={<DatePicker value={date} onChange={(d) => d && setDate(d)} className="w-auto max-w-52 font-medium sm:max-w-60" />}
+        />
+        <div className="ml-auto hidden items-center gap-4 lg:flex">
+          {filterControl}
+          {showAllControl}
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 lg:hidden">
+        {filterControl}
+        {showAllControl}
       </div>
       <p className="text-sm text-muted">
         {list.length ? (
           <>
-            <span className="font-medium text-foreground tabular-nums">{list.length}</span> buổi {showAll ? "(tất cả lớp, để điểm danh bù)" : "theo lịch"} · đã điểm danh{" "}
-            <span className="font-medium text-foreground tabular-nums">{doneCount}</span>
+            <span className="font-medium text-foreground tabular-nums">{list.length}</span> buổi {showAll ? "(tất cả lớp, để điểm danh bù)" : "theo lịch"} · đã điểm danh xong{" "}
+            <span className="font-medium text-foreground tabular-nums">{doneIds.size}</span>
           </>
         ) : null}
       </p>
 
-      {list.length ? (
-        list.map((c) => <ClassCard key={c.id} c={c} date={date} />)
+      {shown.length ? (
+        shown.map((c) => (
+          <ClassCard
+            key={c.id}
+            c={c}
+            date={date}
+            timing={timingOf(c)}
+            collapsed={c.id in ov ? !ov[c.id] : doneIds.has(c.id)}
+            onOpen={() => setOv(c.id, true)}
+            onTouch={() => {
+              if (!(c.id in ov)) setOv(c.id, true)
+            }}
+            onCollapse={() => setOv(c.id, false)}
+          />
+        ))
+      ) : list.length ? (
+        <Card>
+          <EmptyState icon={CheckCheck} title="Các lớp trong ngày đã điểm danh xong" action={<Button onClick={() => setFilter("all")}>Xem tất cả lớp</Button>} />
+        </Card>
       ) : (
         <Card>
           <EmptyState

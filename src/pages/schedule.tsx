@@ -1,17 +1,20 @@
 /* Lịch học theo tuần (vCls của app cũ): lịch cố định theo thứ, chỗ trống từng lớp,
    đổi GV ở cột GV = dạy thay / lớp nghỉ cho đúng NGÀY của tuần đang xem, lịch các tuần khác giữ nguyên. */
-import { useMemo, useState } from "react"
+import { Fragment, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
-import { CalendarPlus, CalendarX2, Plus, Repeat2, Undo2 } from "lucide-react"
+import { CalendarPlus, CalendarX2, Plus, Repeat2, StickyNote, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardHeader, DateNav, EmptyState, Subject, Td, Th, dayTitle } from "@/components/common"
 import { FormDialog, type Option, type Values } from "@/components/form-dialog"
-import { RowActions } from "@/components/schedule/shared"
+import { RowActions, Segmented } from "@/components/schedule/shared"
+import { WeekGrid } from "@/components/schedule/week-grid"
+import { StudentLink } from "@/components/student-panel"
 import { MAX_GROUP, ROOMS, SUBJECTS, TEACHER_STATUS_LABEL, subjectDot } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { capacity, classType, effectiveTeacherStatus, freeSlots, isFull, studentNames, subList, type Model } from "@/lib/domain"
@@ -79,29 +82,70 @@ function SlotText({ c }: { c: ClassRow }) {
   )
 }
 
-function NoteInput({ c }: { c: ClassRow }) {
+/** Ghi chú lớp: có ghi chú thì hiện chữ, không có thì chỉ một nút nhỏ; bấm để sửa trong ô nổi. */
+function NoteCell({ c }: { c: ClassRow }) {
   const mut = useMutations()
+  const [open, setOpen] = useState(false)
   return (
-    <Input
-      key={c.note}
-      defaultValue={c.note}
-      placeholder="Ghi chú"
-      aria-label="Ghi chú lớp"
-      className="h-8 w-full min-w-32 rounded-lg"
-      onBlur={(e) => {
-        const v = e.target.value.normalize("NFC").replace(/\s+/g, " ").trim()
-        if (v !== c.note) void mut.patch("classes", c.id, { note: v }, "Đã lưu ghi chú")
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur()
-      }}
-    />
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        {c.note ? (
+          <button type="button" className="block w-full cursor-pointer truncate rounded-md text-left text-xs text-foreground/80 hover:text-foreground hover:underline" title={c.note}>
+            {c.note}
+          </button>
+        ) : (
+          <Button variant="ghost" size="icon-sm" aria-label="Thêm ghi chú" title="Thêm ghi chú">
+            <StickyNote />
+          </Button>
+        )}
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-3">
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const v = String(new FormData(e.currentTarget).get("note") ?? "").normalize("NFC").replace(/\s+/g, " ").trim()
+            if (v !== c.note) void mut.patch("classes", c.id, { note: v }, "Đã lưu ghi chú")
+            setOpen(false)
+          }}
+        >
+          <label htmlFor={`note-${c.id}`} className="text-sm font-medium">
+            Ghi chú lớp
+          </label>
+          <Input id={`note-${c.id}`} name="note" defaultValue={c.note} placeholder="VD: Quỳnh bắt đầu học 2/12" autoFocus />
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+              Huỷ
+            </Button>
+            <Button type="submit" size="sm" variant="default">
+              Lưu ghi chú
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** Tên học viên của lớp, mỗi tên bấm được để mở hồ sơ. */
+function StudentLinks({ c, sep = " - " }: { c: ClassRow; sep?: string }) {
+  const m = useM()
+  const ids = c.student_ids.filter((id) => m.student(id))
+  if (!ids.length) return <span className="font-normal text-muted">Chưa có học viên</span>
+  return (
+    <>
+      {ids.map((id, i) => (
+        <Fragment key={id}>
+          {i ? sep : null}
+          <StudentLink id={id} className="inline" />
+        </Fragment>
+      ))}
+    </>
   )
 }
 
 /* ---------- Một thứ trong tuần ---------- */
 function DayCard({ weekday, date, list, onEdit }: { weekday: number; date: string; list: ClassRow[]; onEdit: (c: ClassRow) => void }) {
-  const m = useM()
   const mut = useMutations()
   const free = list.reduce((a, c) => a + freeSlots(c), 0)
   /* Một dòng chữ liền: dấu "·" dính chữ trước (nbsp), không rơi xuống đầu dòng. */
@@ -131,13 +175,10 @@ function DayCard({ weekday, date, list, onEdit }: { weekday: number; date: strin
             <tr>
               <Th className="w-28">Giờ</Th>
               <Th>Học viên</Th>
-              <Th className="w-24">Slot</Th>
-              <Th align="center" className="w-14">
-                Full
-              </Th>
+              <Th className="w-28">Slot</Th>
               <Th className="hidden w-20 @3xl:table-cell">Phòng</Th>
               <Th className="w-52">GV (đổi để dạy thay)</Th>
-              <Th className="hidden w-36 @4xl:table-cell">Ghi chú</Th>
+              <Th className="hidden w-40 @3xl:table-cell">Ghi chú</Th>
               <Th className="w-12">
                 <span className="sr-only">Thao tác</span>
               </Th>
@@ -150,7 +191,9 @@ function DayCard({ weekday, date, list, onEdit }: { weekday: number; date: strin
                   {c.start_time}–{c.end_time}
                 </Td>
                 <Td className="min-w-0">
-                  <p className="text-sm font-medium text-pretty">{studentNames(m, c) || <span className="font-normal text-muted">Chưa có học viên</span>}</p>
+                  <p className="text-sm text-pretty">
+                    <StudentLinks c={c} />
+                  </p>
                   <div className="mt-0.5">
                     {line2(c, false)}
                     {c.room ? <span className="text-xs text-muted @3xl:hidden">Phòng {c.room}</span> : null}
@@ -158,21 +201,17 @@ function DayCard({ weekday, date, list, onEdit }: { weekday: number; date: strin
                 </Td>
                 <Td>
                   <SlotText c={c} />
-                </Td>
-                <Td align="center">
-                  <Checkbox
-                    checked={c.is_full}
-                    onCheckedChange={(v) => void mut.patch("classes", c.id, { is_full: !!v })}
-                    aria-label="Full slot, không nhận thêm học viên"
-                    title="Full slot — không nhận thêm học viên"
-                  />
+                  <label className="mt-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-muted" title="Full slot — không nhận thêm học viên">
+                    <Checkbox checked={c.is_full} onCheckedChange={(v) => void mut.patch("classes", c.id, { is_full: !!v })} aria-label="Full slot, không nhận thêm học viên" />
+                    Full
+                  </label>
                 </Td>
                 <Td className="hidden whitespace-nowrap @3xl:table-cell">{c.room || <span className="text-muted">—</span>}</Td>
                 <Td>
                   <DayTeacherSelect c={c} date={date} />
                 </Td>
-                <Td className="hidden @4xl:table-cell">
-                  <NoteInput c={c} />
+                <Td className="hidden min-w-0 @3xl:table-cell">
+                  <NoteCell c={c} />
                 </Td>
                 <Td align="right">
                   <RowActions label={`${c.subject} ${c.start_time}`} onEdit={() => onEdit(c)} onDelete={() => void mut.trash("classes", c.id, "buổi học")} />
@@ -192,7 +231,10 @@ function DayCard({ weekday, date, list, onEdit }: { weekday: number; date: strin
               <span className="block text-xs font-normal text-muted">{c.end_time}</span>
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <p className="text-sm font-medium text-pretty">{studentNames(m, c) || <span className="font-normal text-muted">Chưa có học viên</span>}</p>
+              <p className="text-sm text-pretty">
+                <StudentLinks c={c} />
+              </p>
+              {c.note ? <p className="text-xs text-pretty text-muted">{c.note}</p> : null}
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">{line2(c, true)}</div>
                 <SlotText c={c} />
@@ -239,7 +281,7 @@ function SubsCard({ onAdd }: { onAdd: () => void }) {
                   {dayTitle(date)} <span className="font-normal text-muted tabular-nums">· {c.start_time}</span>
                 </p>
                 <p className="truncate text-xs text-muted">
-                  {c.subject} · {studentNames(m, c) || "(chưa có HV)"}
+                  {c.subject} · <StudentLinks c={c} sep=", " />
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -292,12 +334,29 @@ function classFields(m: Model, current?: ClassRow) {
 }
 
 /* ---------- Trang ---------- */
+const LG = "(min-width: 1024px)"
+function useIsLg() {
+  const [v, setV] = useState(() => typeof window !== "undefined" && window.matchMedia(LG).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(LG)
+    const f = () => setV(mq.matches)
+    mq.addEventListener("change", f)
+    return () => mq.removeEventListener("change", f)
+  }, [])
+  return v
+}
+type View = "luoi" | "ds"
+
 export default function SchedulePage() {
   const m = useM()
   const mut = useMutations()
   const [params, setParams] = useSearchParams()
   const week = params.get("tuan") ?? today()
   const setWeek = (d: string) => setParams((p) => (p.set("tuan", d), p), { replace: true })
+  const isLg = useIsLg()
+  const xem = params.get("xem")
+  const view: View = xem === "luoi" || xem === "ds" ? xem : isLg ? "luoi" : "ds"
+  const setView = (v: View) => setParams((p) => (p.set("xem", v), p), { replace: true })
   const [day, setDay] = useState(ALL)
   const [subject, setSubject] = useState(ALL)
   const [onlyFree, setOnlyFree] = useState(false)
@@ -319,6 +378,16 @@ export default function SchedulePage() {
     [m.classes, w1, day, subject, onlyFree],
   )
   const filtered = day !== ALL || subject !== ALL || onlyFree
+  /* Lưới tuần giữ đủ cột các thứ (kể cả thứ không có lớp khớp lọc), trừ khi lọc một thứ. */
+  const gridDays = useMemo(
+    () =>
+      WEEK_ORDER.filter((d) => day === ALL || String(d) === day).map((d) => ({
+        weekday: d,
+        date: shiftDate(w1, dayOrder(d)),
+        list: m.classes.filter((c) => c.weekday === d && (subject === ALL || c.subject === subject) && (!onlyFree || !isFull(c))),
+      })),
+    [m.classes, w1, day, subject, onlyFree],
+  )
 
   const initial = (c: ClassRow | null): Values =>
     c
@@ -375,8 +444,17 @@ export default function SchedulePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <DateNav value={week} onChange={setWeek} step={7} todayLabel="Tuần này" label={`Tuần ${vdShort(w1)} – ${vdShort(w2)}`} />
+        <Segmented<View>
+          value={view}
+          onChange={setView}
+          label="Chế độ xem lịch"
+          options={[
+            { value: "luoi", label: "Lưới tuần" },
+            { value: "ds", label: "Danh sách" },
+          ]}
+        />
         <Button variant="default" className="sm:ml-auto" onClick={() => setEditing(null)}>
           <Plus /> Thêm buổi học
         </Button>
@@ -426,7 +504,9 @@ export default function SchedulePage() {
         ))}
       </div>
 
-      {days.length ? (
+      {days.length && view === "luoi" ? (
+        <WeekGrid days={gridDays} onEdit={(c) => setEditing(c)} />
+      ) : days.length ? (
         days.map((d) => <DayCard key={d.weekday} {...d} onEdit={(c) => setEditing(c)} />)
       ) : (
         <Card>
@@ -465,7 +545,9 @@ export default function SchedulePage() {
       )}
 
       <p className="text-sm text-pretty text-muted">
-        Đổi GV ở cột GV để xếp dạy thay hoặc cho lớp nghỉ: chỉ áp dụng cho đúng ngày của tuần đang xem (ô cam là có thay đổi). Lịch cố định các tuần khác không đổi.
+        {view === "luoi"
+          ? "Bấm một lớp để sửa. Muốn xếp GV dạy thay hay cho lớp nghỉ một ngày: dùng nút Xếp GV dạy thay bên dưới, hoặc đổi ở cột GV trong chế độ Danh sách."
+          : "Đổi GV ở cột GV để xếp dạy thay hoặc cho lớp nghỉ: chỉ áp dụng cho đúng ngày của tuần đang xem (ô cam là có thay đổi). Lịch cố định các tuần khác không đổi."}
       </p>
 
       <SubsCard onAdd={() => setSubOpen(true)} />

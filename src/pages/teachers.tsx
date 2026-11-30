@@ -1,5 +1,6 @@
 /* Giáo viên (vTea / editTea): đơn giá lương theo giờ, 1 kèm 1 và lớp nhóm. */
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useSearchParams } from "react-router"
 import { GraduationCap, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, EmptyState, SearchInput, Table, Td, Th, Toolbar } from "@/components/common"
@@ -20,8 +21,23 @@ const FIELDS = [
 export default function TeachersPage() {
   const m = useM()
   const mut = useMutations()
+  const [params, setParams] = useSearchParams()
   const [q, setQ] = useState("")
   const [editing, setEditing] = useState<Teacher | null | undefined>(undefined)
+
+  /* Link từ Tìm nhanh: ?q= điền sẵn ô tìm rồi gỡ khỏi URL. */
+  const qParam = params.get("q")
+  useEffect(() => {
+    if (qParam === null) return
+    setQ(qParam)
+    setParams(
+      (p) => {
+        p.delete("q")
+        return p
+      },
+      { replace: true },
+    )
+  }, [qParam, setParams])
 
   const classCount = new Map<string, number>()
   for (const c of m.classes) if (c.teacher_id) classCount.set(c.teacher_id, (classCount.get(c.teacher_id) ?? 0) + 1)

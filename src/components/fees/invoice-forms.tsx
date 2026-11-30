@@ -1,6 +1,10 @@
 /* Phiếu học phí: tạo phiếu gia hạn nhanh (mkInv), form phiếu (editInv), form thu tiền (payInv).
    Dùng chung cho trang Học phí và trang Học viên. */
-import { useCallback } from "react"
+import { useCallback, useState } from "react"
+import { Banknote, CalendarDays, Landmark, Wallet } from "lucide-react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { FormDialog } from "@/components/form-dialog"
 import { displayName, useAuth } from "@/lib/auth"
 import { PAY_METHODS } from "@/lib/constants"
@@ -54,7 +58,13 @@ export function useMakeRenew() {
   )
 }
 
-export function InvoiceFormDialog({ open, onOpenChange, invoice }: { open: boolean; onOpenChange: (v: boolean) => void; invoice?: Invoice | null }) {
+export function InvoiceFormDialog({ open, onOpenChange, invoice, onCreated }: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  invoice?: Invoice | null
+  /** Gọi sau khi tạo phiếu mới (không gọi khi sửa) — trang Học phí mở luôn phiếu báo để in. */
+  onCreated?: (inv: Invoice) => void
+}) {
   const m = useM()
   const mut = useMutations()
   const maker = useCurrentMaker()
@@ -108,14 +118,15 @@ export function InvoiceFormDialog({ open, onOpenChange, invoice }: { open: boole
           maker: String(v.maker || "") || m.settings.default_maker || "Quản lý",
           advisor: String(v.advisor ?? ""),
         }
-        await mut.save("invoices", row as Record<string, unknown>, invoice ? "Đã lưu phiếu" : `Đã tạo phiếu ${money(row.amount)}`)
+        const saved = await mut.save("invoices", row as Record<string, unknown>, invoice ? "Đã lưu phiếu" : `Đã tạo phiếu ${money(row.amount)}`)
+        if (!invoice) onCreated?.(saved as unknown as Invoice)
       }}
       submitLabel={invoice ? "Lưu phiếu" : "Tạo phiếu"}
     />
   )
 }
 
-export function PayFormDialog({ open, onOpenChange, invoice }: { open: boolean; onOpenChange: (v: boolean) => void; invoice: Invoice | null }) {
+export function PayFormDialog({ open, onOpenChange, invoice, onPaid }: { open: boolean; onOpenChange: (v: boolean) => void; invoice: Invoice | null; onPaid?: () => void }) {
   const m = useM()
   const mut = useMutations()
   const maker = useCurrentMaker()
@@ -141,8 +152,96 @@ export function PayFormDialog({ open, onOpenChange, invoice }: { open: boolean; 
           { paid: true, paid_date: String(v.paid_date), method: String(v.method ?? ""), collector: String(v.collector ?? "") },
           `Đã thu ${money(invoice.amount)}`,
         )
+        onPaid?.()
       }}
       submitLabel="Xác nhận đã thu"
     />
+  )
+}
+
+/** Thu tiền một chạm: ngày hôm nay, người thu là người đang dùng app. */
+export function useQuickPay() {
+  const mut = useMutations()
+  const maker = useCurrentMaker()
+  return useCallback(
+    async (invs: Invoice[], method: string) => {
+      const todo = invs.filter((i) => !i.paid)
+      for (const i of todo) await mut.patch("invoices", i.id, { paid: true, paid_date: today(), method, collector: maker })
+      const total = todo.reduce((a, i) => a + (Number(i.amount) || 0), 0)
+      if (todo.length) toast.success(`Đã thu ${money(total)} · ${method}`)
+    },
+    [mut, maker],
+  )
+}
+
+/** Nút "Thu tiền": bấm mở chọn hình thức (Chuyển khoản / Tiền mặt), chọn là thu xong.
+    onMore: mở form đầy đủ (chọn ngày, người thu khác). */
+export function QuickPayButton({ invoices, onPaid, onMore, size = "sm", variant = "outline", label = "Thu tiền", className }: {
+  invoices: Invoice[]
+  onPaid?: () => void
+  onMore?: () => void
+  size?: "sm" | "default"
+  variant?: "outline" | "default"
+  label?: string
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const pay = useQuickPay()
+  const maker = useCurrentMaker()
+  const todo = invoices.filter((i) => !i.paid)
+  if (!todo.length) return null
+  const total = todo.reduce((a, i) => a + (Number(i.amount) || 0), 0)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size={size} variant={variant} className={className} onClick={(e) => e.stopPropagation()}>
+          <Wallet /> {label}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 gap-3 p-3" onClick={(e) => e.stopPropagation()}>
+        <div>
+          <p className="text-sm font-semibold tabular-nums">Thu {money(total)}</p>
+          <p className="text-xs text-muted">Hôm nay · người thu: {maker}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {PAY_METHODS.map((method) => (
+            <Button
+              key={method}
+              size="default"
+              variant="outline"
+              className="h-auto min-h-14 flex-col gap-1 px-2 py-2"
+              isLoading={busy === method}
+              onClick={async () => {
+                setBusy(method)
+                try {
+                  await pay(todo, method)
+                  setOpen(false)
+                  onPaid?.()
+                } finally {
+                  setBusy(null)
+                }
+              }}
+            >
+              {busy === method ? null : method === "Tiền mặt" ? <Banknote /> : <Landmark />}
+              <span className="text-xs">{method}</span>
+            </Button>
+          ))}
+        </div>
+        {onMore ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="w-full"
+            onClick={() => {
+              setOpen(false)
+              onMore()
+            }}
+          >
+            <CalendarDays /> Chọn ngày, người thu khác
+          </Button>
+        ) : null}
+      </PopoverContent>
+    </Popover>
   )
 }

@@ -1,14 +1,17 @@
 /* Học viên tiềm năng (vLead của app cũ): theo dõi khách tư vấn tới khi chốt, chuyển thành học viên. */
-import { useMemo, useState } from "react"
-import { useNavigate } from "react-router"
+import { useEffect, useMemo, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router"
 import { toast } from "sonner"
-import { MoreHorizontal, Pencil, Phone, Plus, Trash2, UserPlus, Users } from "lucide-react"
+import { BellRing, Columns3, MoreHorizontal, Pencil, Phone, Plus, Table2, Trash2, UserPlus, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, EmptyState, SearchInput, StatCard, Subject, Toolbar } from "@/components/common"
 import { FormDialog, type Values } from "@/components/form-dialog"
 import { DataTable, Pagination } from "@/components/reports/data-table"
+import { FollowUpBadge, LeadBoard } from "@/components/leads/kanban"
+import { byUrgency, followUp } from "@/components/leads/follow-up"
+import { Segmented } from "@/components/schedule/shared"
 import { LEAD_STATUSES, SUBJECTS, subjectDot } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { genCode, live, peopleOptions } from "@/lib/domain"
@@ -57,16 +60,44 @@ export default function LeadsPage() {
   const [page, setPage] = useState(1)
   const [edit, setEdit] = useState<Lead | "new" | null>(null)
   const [converting, setConverting] = useState<string | null>(null)
+  const [callback, setCallback] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const xem = params.get("xem")
+  const view: "bang" | "cot" = xem === "cot" || xem === "bang" ? xem : typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches ? "cot" : "bang"
+  const setView = (v: "bang" | "cot") => setParams((p) => (p.set("xem", v), p), { replace: true })
+
+  /* Link từ ô tìm nhanh: ?q=<tên> điền sẵn ô tìm, ?them=1 mở form thêm. Dùng xong thì gỡ. */
+  const qParam = params.get("q")
+  const themParam = params.get("them")
+  useEffect(() => {
+    if (qParam === null && !themParam) return
+    if (qParam !== null) {
+      setQ(qParam)
+      setFilter("")
+      setCallback(false)
+      setPage(1)
+    }
+    if (themParam) setEdit("new")
+    setParams(
+      (p) => {
+        p.delete("q")
+        p.delete("them")
+        return p
+      },
+      { replace: true },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qParam, themParam])
 
   const all = live(m.db.leads)
   const won = all.filter((l) => l.status === "Thành công").length
-  const rows = useMemo(
-    () =>
-      all
-        .filter((l) => (!filter || l.status === filter) && matches(q, l.name, l.phone, l.parent, l.subject, l.advisor, l.note))
-        .sort((a, b) => (b.contact_date ?? "").localeCompare(a.contact_date ?? "") || seqNum(b) - seqNum(a)),
-    [all, filter, q],
+  const dueCount = all.filter((l) => followUp(l)).length
+  /* Lọc chung cho cả hai chế độ xem (tìm + cần gọi lại); bảng lọc thêm theo trạng thái. */
+  const searched = useMemo(
+    () => all.filter((l) => (!callback || followUp(l)) && matches(q, l.name, l.phone, l.parent, l.subject, l.advisor, l.note)),
+    [all, callback, q],
   )
+  const rows = useMemo(() => searched.filter((l) => !filter || l.status === filter).sort(byUrgency), [searched, filter])
   const pages = Math.max(1, Math.ceil(rows.length / PAGE))
   const cur = Math.min(page, pages)
   const shown = rows.slice((cur - 1) * PAGE, cur * PAGE)
@@ -150,6 +181,7 @@ export default function LeadsPage() {
             onClick={() => {
               setFilter(filter === s ? "" : s)
               setPage(1)
+              if (filter !== s && view === "cot") setView("bang")
             }}
           />
         ))}
@@ -159,6 +191,15 @@ export default function LeadsPage() {
       </div>
 
       <Toolbar>
+        <Segmented
+          label="Chế độ xem"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "bang", label: <span className="flex items-center gap-1.5"><Table2 className="size-4" aria-hidden />Bảng</span> },
+            { value: "cot", label: <span className="flex items-center gap-1.5"><Columns3 className="size-4" aria-hidden />Cột</span> },
+          ]}
+        />
         <SearchInput
           value={q}
           onChange={(v) => {
@@ -168,12 +209,63 @@ export default function LeadsPage() {
           placeholder="Tìm tên, SĐT…"
           className="sm:w-80"
         />
+        <button
+          type="button"
+          aria-pressed={callback}
+          onClick={() => {
+            setCallback(!callback)
+            setPage(1)
+          }}
+          className={cn(
+            "flex h-10 w-fit shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-sm transition-colors",
+            callback ? "border-transparent bg-[var(--warning-bg)] font-medium text-[var(--warning)]" : "border-border-strong bg-surface text-foreground/80 hover:bg-button-hover",
+          )}
+        >
+          <BellRing className="size-4" aria-hidden />
+          Cần gọi lại <span className="tabular-nums">({dueCount})</span>
+        </button>
         <Button variant="default" className="sm:ml-auto" onClick={() => setEdit("new")}>
           <Plus /> Thêm học viên tiềm năng
         </Button>
       </Toolbar>
 
-      <Card className="overflow-hidden">
+      {view === "cot" ? (
+        searched.length ? (
+          <LeadBoard
+            leads={searched}
+            onStatus={setStatus}
+            onEdit={(l) => setEdit(l)}
+            onTrash={(l) => void mut.trash("leads", l.id, "học viên tiềm năng")}
+            onConvert={(l) => void toStudent(l)}
+            converting={converting}
+            onShowAll={(st) => {
+              setFilter(st)
+              setPage(1)
+              setView("bang")
+            }}
+          />
+        ) : (
+          <Card>
+            <EmptyState
+              icon={callback ? BellRing : Users}
+              title={callback ? "Không có khách nào cần gọi lại" : "Không có học viên tiềm năng nào khớp"}
+              description={callback ? "Khách có ngày hẹn tới hôm nay hoặc đã qua sẽ hiện ở đây." : "Thử từ khoá khác."}
+              action={
+                <Button
+                  onClick={() => {
+                    setQ("")
+                    setCallback(false)
+                  }}
+                >
+                  Xoá lọc
+                </Button>
+              }
+            />
+          </Card>
+        )
+      ) : null}
+
+      <Card className={cn("overflow-hidden", view === "cot" && "hidden")}>
         {rows.length ? (
           <>
             <DataTable
@@ -195,7 +287,22 @@ export default function LeadsPage() {
                 { key: "s", head: "Môn", cell: (l) => <Subject name={l.subject} className="whitespace-nowrap" /> },
                 { key: "a", head: "Tư vấn", cell: (l) => l.advisor || <span className="text-muted">—</span>, className: "hidden xl:table-cell" },
                 { key: "st", head: "Trạng thái", cell: (l) => <StatusSelect lead={l} onChange={(v) => setStatus(l, v)} /> },
-                { key: "h", head: "Hẹn", cell: (l) => (l.follow_up_date ? vd(l.follow_up_date) : <span className="text-muted">—</span>), className: "whitespace-nowrap" },
+                {
+                  key: "h",
+                  head: "Hẹn",
+                  cell: (l) =>
+                    followUp(l) ? (
+                      <div className="flex flex-col items-start gap-0.5">
+                        <FollowUpBadge l={l} />
+                        <span className="text-xs text-muted tabular-nums">{vd(l.follow_up_date)}</span>
+                      </div>
+                    ) : l.follow_up_date ? (
+                      vd(l.follow_up_date)
+                    ) : (
+                      <span className="text-muted">—</span>
+                    ),
+                  className: "whitespace-nowrap",
+                },
                 { key: "o", head: "Ghi chú", cell: (l) => (l.note ? <span className="line-clamp-1 max-w-48 text-muted" title={l.note}>{l.note}</span> : <span className="text-muted">—</span>), className: "hidden 2xl:table-cell" },
                 {
                   key: "x",
@@ -225,6 +332,11 @@ export default function LeadsPage() {
                           {l.advisor ? `Tư vấn: ${l.advisor}` : ""}
                         </p>
                       ) : null}
+                      {followUp(l) ? (
+                        <div className="mt-1">
+                          <FollowUpBadge l={l} />
+                        </div>
+                      ) : null}
                     </div>
                     <RowMenu l={l} />
                   </div>
@@ -248,6 +360,7 @@ export default function LeadsPage() {
                   onClick={() => {
                     setQ("")
                     setFilter("")
+                    setCallback(false)
                   }}
                 >
                   Xoá lọc

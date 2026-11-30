@@ -2,13 +2,15 @@
    Dưới lg: thanh điều hướng dưới (4 mục + Thêm), sidebar thành sheet "Thêm". */
 import { Suspense, useState } from "react"
 import { NavLink, Outlet, useLocation } from "react-router"
-import { AlertTriangle, KeyRound, LogOut, Menu, Music2, RefreshCw } from "lucide-react"
+import { AlertTriangle, KeyRound, LogOut, Menu, Music2, RefreshCw, Search } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/common"
 import { FormDialog } from "@/components/form-dialog"
+import { QuickSearch, QuickSearchButton } from "@/components/quick-search"
+import { StudentPanelProvider } from "@/components/student-panel"
 import { errorText, supabase } from "@/lib/supabase"
 import { displayName, useAuth } from "@/lib/auth"
 import { initials } from "@/lib/format"
@@ -23,11 +25,12 @@ function useBadges() {
   return { "/hoc-phi": unpaid } as Record<string, number>
 }
 
-function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarNav({ onNavigate, onSearch }: { onNavigate?: () => void; onSearch?: () => void }) {
   const { isAdmin } = useAuth()
   const badges = useBadges()
   return (
     <nav className="flex flex-col px-3 py-3" aria-label="Điều hướng chính">
+      {onSearch ? <QuickSearchButton onOpen={onSearch} className="mb-3" /> : null}
       {NAV.map((g, gi) => {
         const items = g.items.filter((i) => !i.adminOnly || isAdmin)
         if (!items.length) return null
@@ -134,17 +137,19 @@ export function Shell() {
   const { model, isLoading, error } = useModelState()
   const { isAdmin } = useAuth()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const title = titleOf(pathname)
   const item = ALL_ITEMS.find((i) => i.to === pathname)
   const forbidden = item?.adminOnly && !isAdmin
 
   return (
+    <StudentPanelProvider>
     <div className="min-h-dvh">
       {/* Sidebar desktop */}
       <aside className="force-dark fixed inset-y-0 left-0 z-30 hidden w-60 flex-col bg-surface text-foreground lg:flex">
         <Brand />
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <SidebarNav />
+          <SidebarNav onSearch={() => setSearchOpen(true)} />
         </div>
         <AccountBox />
       </aside>
@@ -152,6 +157,9 @@ export function Shell() {
       <div className="flex min-w-0 flex-col lg:pl-60">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface px-4 lg:px-6">
           <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
+          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setSearchOpen(true)} aria-label="Tìm nhanh">
+            <Search />
+          </Button>
         </header>
 
         <main className="min-w-0 flex-1 px-4 py-4 pb-24 sm:px-6 sm:py-6 lg:pb-8">
@@ -200,11 +208,13 @@ export function Shell() {
           <SheetTitle className="sr-only">Điều hướng</SheetTitle>
           <Brand />
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <SidebarNav onNavigate={() => setMoreOpen(false)} />
+            <SidebarNav onNavigate={() => setMoreOpen(false)} onSearch={() => { setMoreOpen(false); setSearchOpen(true) }} />
           </div>
           <AccountBox />
         </SheetContent>
       </Sheet>
+      <QuickSearch open={searchOpen} onOpenChange={setSearchOpen} />
     </div>
+    </StudentPanelProvider>
   )
 }

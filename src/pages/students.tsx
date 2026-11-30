@@ -1,7 +1,7 @@
 /* Học viên — tra cứu gói học và số buổi còn lại; thêm, sửa, tạo phiếu báo.
    Buổi còn lại = số buổi từ sổ cũ − buổi đã học (Có mặt, Không phép, Học bù) + buổi của các phiếu đã thu. */
-import { useMemo, useState } from "react"
-import { useNavigate } from "react-router"
+import { useEffect, useMemo, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router"
 import { MoreHorizontal, Pencil, Plus, Receipt, Trash2, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,12 +15,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, Empty, EmptyState, SearchInput, Subject, Table, Td, Th, Toolbar, Tr } from "@/components/common"
 import { FormDialog } from "@/components/form-dialog"
 import { useMakeRenew } from "@/components/fees/invoice-forms"
+import { Segmented } from "@/components/schedule/shared"
+import { StudentLink, useStudentPanel } from "@/components/student-panel"
 import { LEVELS, SUBJECTS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { genCode } from "@/lib/domain"
-import { byName, clean, matches, money, phoneFmt } from "@/lib/format"
+import { DAYS_SHORT, byName, clean, matches, money, phoneFmt } from "@/lib/format"
 import { useM } from "@/lib/model-context"
-import type { Student } from "@/lib/types"
+import type { ClassRow, Student } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 function RowActions({ s, onEdit }: { s: Student; onEdit: () => void }) {
@@ -55,6 +57,15 @@ function RowActions({ s, onEdit }: { s: Student; onEdit: () => void }) {
   )
 }
 
+const weekOrder = (d: number) => (d + 6) % 7
+/** "T2 17:30 · T4 17:30" theo lịch cố định của học viên. */
+const scheduleText = (cls: ClassRow[] | undefined) =>
+  (cls ?? [])
+    .slice()
+    .sort((a, b) => weekOrder(a.weekday) - weekOrder(b.weekday) || a.start_time.localeCompare(b.start_time))
+    .map((c) => `${DAYS_SHORT[c.weekday]} ${c.start_time}`)
+    .join(" · ")
+
 function Remaining({ n }: { n: number }) {
   return <span className={cn("font-semibold tabular-nums", n <= 1 && "text-[var(--error-strong)]")}>{n}</span>
 }
@@ -62,23 +73,60 @@ function Remaining({ n }: { n: number }) {
 export default function StudentsPage() {
   const m = useM()
   const mut = useMutations()
+  const panel = useStudentPanel()
+  const [params, setParams] = useSearchParams()
   const [q, setQ] = useState("")
   const [subject, setSubject] = useState("")
+  const [teacher, setTeacher] = useState("")
+  const [lowOnly, setLowOnly] = useState<"all" | "low">("all")
   const [editing, setEditing] = useState<Student | null>(null)
   const [open, setOpen] = useState(false)
-
-  const list = useMemo(
-    () =>
-      m.students
-        .filter((s) => (!subject || s.subject === subject) && matches(q, s.name, s.code, s.phone, s.parent, s.subject))
-        .sort(byName),
-    [m.students, q, subject],
-  )
-  const subjects = useMemo(() => SUBJECTS.filter((x) => m.students.some((s) => s.subject === x)), [m.students])
 
   const openForm = (s: Student | null) => {
     setEditing(s)
     setOpen(true)
+  }
+
+  /* Link từ Tìm nhanh / Hồ sơ học viên: ?sua=<id> mở form sửa, ?them=1 mở form thêm, ?q= điền sẵn ô tìm. */
+  const sua = params.get("sua")
+  const them = params.get("them")
+  const qParam = params.get("q")
+  useEffect(() => {
+    if (!sua && !them && qParam === null) return
+    if (sua) {
+      const s = m.student(sua)
+      if (s) openForm(s)
+    } else if (them) openForm(null)
+    if (qParam !== null) setQ(qParam)
+    setParams(
+      (p) => {
+        p.delete("sua")
+        p.delete("them")
+        p.delete("q")
+        return p
+      },
+      { replace: true },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sua, them, qParam])
+
+  const isLow = (s: Student) => (m.remaining.get(s.id) ?? 0) <= 1
+  const byTeacher = useMemo(() => {
+    if (!teacher) return null
+    return new Set(m.classes.filter((c) => c.teacher_id === teacher).flatMap((c) => c.student_ids))
+  }, [m.classes, teacher])
+  const base = m.students.filter(
+    (s) => (!subject || s.subject === subject) && (!byTeacher || byTeacher.has(s.id)) && matches(q, s.name, s.code, s.phone, s.parent, s.subject),
+  )
+  const lowCount = base.filter(isLow).length
+  const list = base.filter((s) => lowOnly === "all" || isLow(s)).sort(byName)
+  const subjects = useMemo(() => SUBJECTS.filter((x) => m.students.some((s) => s.subject === x)), [m.students])
+  const teachers = useMemo(() => m.teachers.filter((t) => m.classes.some((c) => c.teacher_id === t.id)).sort(byName), [m.teachers, m.classes])
+  const anyFilter = !!(subject || teacher || lowOnly === "low")
+  const clearFilters = () => {
+    setSubject("")
+    setTeacher("")
+    setLowOnly("all")
   }
 
   const initial = editing
@@ -88,24 +136,56 @@ export default function StudentsPage() {
   return (
     <div className="flex flex-col gap-4">
       <Toolbar>
-        <SearchInput value={q} onChange={setQ} placeholder="Tìm học viên…" className="sm:w-72" />
-        <Select value={subject || "__all"} onValueChange={(v) => setSubject(v === "__all" ? "" : v)}>
-          <SelectTrigger className="w-full sm:w-44" aria-label="Lọc theo môn">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all">Tất cả môn</SelectItem>
-            {subjects.map((x) => (
-              <SelectItem key={x} value={x}>
-                {x}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <SearchInput value={q} onChange={setQ} placeholder="Tìm tên, mã, SĐT, phụ huynh…" className="sm:w-80" />
         <Button variant="default" className="sm:ml-auto" onClick={() => openForm(null)}>
           <Plus /> Thêm học viên
         </Button>
       </Toolbar>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <Segmented<"all" | "low">
+          value={lowOnly}
+          onChange={setLowOnly}
+          label="Lọc theo số buổi còn"
+          options={[
+            { value: "all", label: <>Tất cả <span className="text-foreground/70 tabular-nums">{base.length}</span></> },
+            { value: "low", label: <>Sắp hết buổi <span className="tabular-nums text-[var(--error-strong)]">{lowCount}</span></> },
+          ]}
+        />
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+          <Select value={subject || "__all"} onValueChange={(v) => setSubject(v === "__all" ? "" : v)}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Lọc theo môn">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all">Tất cả môn</SelectItem>
+              {subjects.map((x) => (
+                <SelectItem key={x} value={x}>
+                  {x}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={teacher || "__all"} onValueChange={(v) => setTeacher(v === "__all" ? "" : v)}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Lọc theo giáo viên">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all">Tất cả GV</SelectItem>
+              {teachers.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {anyFilter ? (
+          <Button variant="ghost" onClick={clearFilters} className="w-fit">
+            Xoá lọc
+          </Button>
+        ) : null}
+      </div>
 
       <Card className="@container overflow-hidden">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm text-muted sm:px-5">
@@ -113,9 +193,7 @@ export default function StudentsPage() {
             <span className="font-medium text-foreground tabular-nums">{list.length}</span> học viên
             {list.length !== m.students.length ? ` trong ${m.students.length}` : ""}
           </span>
-          <span className="ml-auto tabular-nums">
-            Sắp hết buổi: <span className="font-medium text-[var(--error-strong)]">{list.filter((s) => (m.remaining.get(s.id) ?? 0) <= 1).length}</span>
-          </span>
+          <span className="ml-auto hidden text-xs sm:inline">Bấm vào dòng để xem hồ sơ</span>
         </div>
 
         {!list.length ? (
@@ -128,7 +206,7 @@ export default function StudentsPage() {
                 <Button
                   onClick={() => {
                     setQ("")
-                    setSubject("")
+                    clearFilters()
                   }}
                 >
                   Xoá tìm kiếm
@@ -149,8 +227,9 @@ export default function StudentsPage() {
                   <Th>Họ tên</Th>
                   <Th>Mã HV</Th>
                   <Th>Môn</Th>
-                  <Th className="hidden @4xl:table-cell">Trình độ</Th>
-                  <Th className="hidden @3xl:table-cell" align="right">
+                  <Th className="hidden @3xl:table-cell">Lịch học</Th>
+                  <Th className="hidden @6xl:table-cell">Trình độ</Th>
+                  <Th className="hidden @4xl:table-cell" align="right">
                     Gói
                   </Th>
                   <Th align="right">Còn lại</Th>
@@ -161,10 +240,10 @@ export default function StudentsPage() {
               </thead>
               <tbody>
                 {list.map((s) => (
-                  <Tr key={s.id} className="cursor-pointer" onClick={() => openForm(s)}>
+                  <Tr key={s.id} className="cursor-pointer" onClick={() => panel.open(s.id)}>
                     <Td className="w-full max-w-0 min-w-48">
                       <p className="truncate" title={[s.name, phoneFmt(s.phone), s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ")}>
-                        <span className="font-medium">{s.name}</span>
+                        <StudentLink id={s.id} name={s.name} className="inline" />
                         {s.phone || s.parent ? (
                           <span className="text-xs text-muted">
                             {" · "}
@@ -177,8 +256,9 @@ export default function StudentsPage() {
                     <Td className="whitespace-nowrap">
                       <Subject name={s.subject} />
                     </Td>
-                    <Td className="hidden whitespace-nowrap @4xl:table-cell">{s.level || <Empty />}</Td>
-                    <Td align="right" className="hidden whitespace-nowrap @3xl:table-cell">
+                    <Td className="hidden whitespace-nowrap text-muted tabular-nums @3xl:table-cell">{scheduleText(m.classesByStudent.get(s.id)) || <Empty />}</Td>
+                    <Td className="hidden whitespace-nowrap @6xl:table-cell">{s.level || <Empty />}</Td>
+                    <Td align="right" className="hidden whitespace-nowrap @4xl:table-cell">
                       {s.package_sessions} buổi · {money(s.package_fee)}
                     </Td>
                     <Td align="right">
@@ -196,7 +276,7 @@ export default function StudentsPage() {
             <ul className="divide-y divide-border sm:hidden">
               {list.map((s) => (
                 <li key={s.id} className="flex items-start gap-3 px-4 py-3">
-                  <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => openForm(s)}>
+                  <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => panel.open(s.id)}>
                     <p className="truncate text-sm font-medium">{s.name}</p>
                     <p className="truncate text-xs text-muted">
                       {[s.code, s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ") || "—"}

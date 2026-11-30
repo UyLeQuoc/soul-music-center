@@ -5,6 +5,7 @@ import { CalendarRange, CircleAlert, Clock, Download, HandCoins, Receipt, Trendi
 import { Button } from "@/components/ui/button"
 import { Badge, Card, CardHeader, DateNav, MonthNav, StatCard, Td } from "@/components/common"
 import { DataTable } from "@/components/reports/data-table"
+import { StudentLink } from "@/components/student-panel"
 import { MARK_CODE, TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { closerRanking, className, effectiveTeacherStatus, monthMatrix, monthReport, overviewStats, subList, type PayRow } from "@/lib/domain"
 import { exportExcel } from "@/lib/export-excel"
@@ -242,7 +243,7 @@ function Matrix({ month }: { month: string }) {
               const rem = m.remaining.get(s.id) ?? 0
               return (
                 <tr key={s.id} className="group">
-                  <td className="sticky left-0 z-10 h-8 max-w-28 truncate sm:max-w-44 border-r border-b border-border bg-surface px-3 whitespace-nowrap group-hover:bg-surface-hover sm:pl-5">{s.name}</td>
+                  <td className="sticky left-0 z-10 h-8 max-w-28 truncate sm:max-w-44 border-r border-b border-border bg-surface px-3 whitespace-nowrap group-hover:bg-surface-hover sm:pl-5"><StudentLink id={s.id} name={s.name} className="font-normal" /></td>
                   {days.map((d) => {
                     const v = mm?.get(d)
                     const paid = pd?.has(d)

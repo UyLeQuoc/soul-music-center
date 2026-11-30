@@ -106,7 +106,7 @@ export default function AccountsPage() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52">
                       <DropdownMenuItem onSelect={() => setDlg({ kind: "edit", p })}>
-                        <Pencil /> Sửa tên và vai trò
+                        <Pencil /> Sửa thông tin
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => setDlg({ kind: "password", p })}>
                         <KeyRound /> Đặt lại mật khẩu
@@ -172,14 +172,15 @@ export default function AccountsPage() {
         <FormDialog
           open
           onOpenChange={close}
-          title="Sửa tên và vai trò"
-          initial={{ full_name: dlg.p.full_name, role: dlg.p.role }}
+          title="Sửa thông tin tài khoản"
+          initial={{ full_name: dlg.p.full_name, email: dlg.p.email, role: dlg.p.role }}
           fields={[
             { key: "full_name", label: "Họ tên", required: true },
+            { key: "email", label: "Email đăng nhập", type: "email", required: true, hint: "Đổi email thì lần sau đăng nhập bằng email mới, mật khẩu giữ nguyên." },
             { key: "role", label: "Vai trò", type: "select", options: [{ value: "staff", label: "Nhân viên" }, { value: "admin", label: "Quản trị viên" }] },
           ]}
           onSubmit={async (v) => {
-            const err = await callAdmin({ action: "update", id: dlg.p.id, full_name: v.full_name, role: v.role })
+            const err = await callAdmin({ action: "update", id: dlg.p.id, full_name: v.full_name, role: v.role, ...(v.email !== dlg.p.email ? { email: v.email } : {}) })
             if (err) return err
             toast.success("Đã lưu")
           }}

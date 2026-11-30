@@ -2,12 +2,13 @@
    chữ serif, bảng kẻ ô, QR VietQR). Tài liệu dùng style inline để in qua iframe ra đúng như trên màn hình:
    in thẳng từ Dialog thì khung Dialog (fixed + transform, cuộn trong) cắt mất phiếu khi in. */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Printer } from "lucide-react"
+import { Download, Printer, Receipt } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MoneyInput } from "@/components/form-dialog"
+import { QuickPayButton } from "@/components/fees/invoice-forms"
 import { invoiceKind, qrContent, qrUrl } from "@/lib/domain"
 import { money, noAccent, vd } from "@/lib/format"
 import { useM } from "@/lib/model-context"
@@ -40,10 +41,34 @@ function printHtml(html: string, title: string) {
   })
 }
 
-export function PrintDocDialog({ open, onOpenChange, ids, receipt }: { open: boolean; onOpenChange: (v: boolean) => void; ids: string[]; receipt: boolean }) {
+/** Tải ảnh QR để gửi qua Zalo; máy chủ ảnh chặn tải thì mở ảnh ở tab mới để lưu tay. */
+async function downloadQr(url: string, fileName: string) {
+  try {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(String(r.status))
+    const blob = await r.blob()
+    const a = document.createElement("a")
+    a.href = URL.createObjectURL(blob)
+    a.download = fileName
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+  } catch {
+    window.open(url, "_blank", "noopener")
+  }
+}
+
+export function PrintDocDialog({ open, onOpenChange, ids, receipt: receiptProp, onMorePay }: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  ids: string[]
+  receipt: boolean
+  /** Mở form thu tiền đầy đủ (chọn ngày, người thu) cho một phiếu */
+  onMorePay?: (inv: Invoice) => void
+}) {
   const m = useM()
   const vs = useMemo(() => ids.map((id) => m.db.invoices.find((x) => x.id === id)).filter(Boolean) as Invoice[], [ids, m.db.invoices])
   const s = m.settings
+  const [receipt, setReceipt] = useState(receiptProp)
   const col = receipt ? DOC_ORANGE : DOC_RED
   const multi = vs.length > 1
   const total = vs.reduce((a, v) => a + (Number(v.amount) || 0), 0)
@@ -54,13 +79,15 @@ export function PrintDocDialog({ open, onOpenChange, ids, receipt }: { open: boo
     if (open) {
       setQrAmount(total)
       setQrText(autoContent)
+      setReceipt(receiptProp)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, ids.join(",")])
+  }, [open, ids.join(","), receiptProp])
   const docRef = useRef<HTMLDivElement>(null)
   if (!vs.length) return null
 
   const v0 = vs[0]
+  const allPaid = vs.every((v) => v.paid)
   const docDate = vs.map((v) => (receipt ? v.paid_date || v.issue_date : v.issue_date)).sort().pop()
   const parents = uniq(vs.map((v) => m.student(v.student_id)?.parent))
   const showQr = !receipt && !!s.bank_account
@@ -203,10 +230,31 @@ export function PrintDocDialog({ open, onOpenChange, ids, receipt }: { open: boo
             </div>
           </div>
         </div>
-        <div className="flex flex-col-reverse gap-2 border-t border-border px-5 py-4 sm:flex-row sm:justify-end">
-          <Button onClick={() => onOpenChange(false)}>Đóng</Button>
+        <div className="flex flex-col-reverse gap-2 border-t border-border px-5 py-4 sm:flex-row sm:items-center">
+          <Button onClick={() => onOpenChange(false)} className="sm:mr-auto">
+            Đóng
+          </Button>
+          {showQr ? (
+            <Button onClick={() => void downloadQr(qrUrl(s, qrAmount, qrText), `QR-${noAccent(uniq(vs.map((v) => m.student(v.student_id)?.name))).replace(/[^A-Za-z0-9]+/g, "-")}-${qrAmount}.png`)}>
+              <Download /> Tải ảnh QR
+            </Button>
+          ) : null}
+          {!receipt && allPaid ? (
+            <Button onClick={() => setReceipt(true)}>
+              <Receipt /> Xem biên lai
+            </Button>
+          ) : null}
+          {!receipt ? (
+            <QuickPayButton
+              invoices={vs}
+              size="default"
+              label={multi ? `Thu tiền ${vs.filter((v) => !v.paid).length} phiếu` : "Thu tiền"}
+              onPaid={() => setReceipt(true)}
+              onMore={!multi && onMorePay ? () => onMorePay(v0) : undefined}
+            />
+          ) : null}
           <Button variant="default" onClick={() => docRef.current && printHtml(docRef.current.outerHTML, title)}>
-            <Printer /> In phiếu
+            <Printer /> {receipt ? "In biên lai" : "In phiếu báo"}
           </Button>
         </div>
       </DialogContent>
