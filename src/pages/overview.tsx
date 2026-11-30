@@ -8,10 +8,11 @@ import { Badge, Card, CardHeader, EmptyState, Subject } from "@/components/commo
 import { useMakeRenew } from "@/components/fees/invoice-forms"
 import { useNow } from "@/components/overview/use-now"
 import { StudentLink } from "@/components/student-panel"
-import { effectiveTeacherStatus, live, sessionTeacherId } from "@/lib/domain"
+import { StudentStatusBadge, useApplyStatus } from "@/components/students/status"
+import { effectiveTeacherStatus, holdsDue, live, sessionTeacherId } from "@/lib/domain"
 import { DAYS, money, phoneFmt, thisMonth, timeToMin, vd, vdShort, weekday } from "@/lib/format"
 import { useM } from "@/lib/model-context"
-import type { ClassRow } from "@/lib/types"
+import type { ClassRow, Student } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const CLOSED = new Set(["Thành công", "Không thành công"])
@@ -64,6 +65,7 @@ function TodoCard() {
   const now = useNow()
   const navigate = useNavigate()
   const makeRenew = useMakeRenew()
+  const applyStatus = useApplyStatus()
   const [busy, setBusy] = useState<string | null>(null)
   const date = now.date
 
@@ -79,7 +81,7 @@ function TodoCard() {
   const unpaid = invs.filter((i) => !i.paid).sort((a, b) => a.issue_date.localeCompare(b.issue_date))
   const hasUnpaid = new Set(unpaid.map((i) => i.student_id))
   const low = m.students
-    .filter((s) => (m.remaining.get(s.id) ?? 0) <= 1 && !hasUnpaid.has(s.id))
+    .filter((s) => !s.status && (m.remaining.get(s.id) ?? 0) <= 1 && !hasUnpaid.has(s.id))
     .sort((a, b) => (m.remaining.get(a.id) ?? 0) - (m.remaining.get(b.id) ?? 0) || a.name.localeCompare(b.name, "vi"))
 
   // (c) Phiếu chờ thu.
@@ -90,7 +92,10 @@ function TodoCard() {
     .filter((l) => l.follow_up_date && l.follow_up_date <= date && !CLOSED.has(l.status))
     .sort((a, b) => (a.follow_up_date ?? "").localeCompare(b.follow_up_date ?? ""))
 
-  const total = dueClasses.length + low.length + unpaid.length + calls.length
+  // (e) Bảo lưu sắp hết hạn (≤ 7 ngày) hoặc đã hết hạn.
+  const holds = holdsDue(m, date)
+
+  const total = dueClasses.length + low.length + unpaid.length + calls.length + holds.length
   const groups: ReactNode[] = []
 
   if (pendingClasses.length)
@@ -231,6 +236,60 @@ function TodoCard() {
       />,
     )
 
+  if (holds.length)
+    groups.push(
+      <TodoGroup<Student>
+        key="holds"
+        title="Bảo lưu sắp / đã hết hạn"
+        count={holds.length}
+        items={holds}
+        render={(s) => (
+          <Row
+            key={s.id}
+            action={
+              <div className="flex gap-1.5">
+                <Button
+                  size="sm"
+                  isLoading={busy === `${s.id}-back`}
+                  onClick={async () => {
+                    setBusy(`${s.id}-back`)
+                    try {
+                      await applyStatus(s, "", date, "")
+                    } finally {
+                      setBusy(null)
+                    }
+                  }}
+                >
+                  Quay lại học
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  isLoading={busy === `${s.id}-left`}
+                  onClick={async () => {
+                    setBusy(`${s.id}-left`)
+                    try {
+                      await applyStatus(s, "left", date, "Hết bảo lưu")
+                    } finally {
+                      setBusy(null)
+                    }
+                  }}
+                >
+                  Nghỉ hẳn
+                </Button>
+              </div>
+            }
+          >
+            <StudentLink id={s.id} name={s.name} className="min-h-6 text-sm" />
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+              <StudentStatusBadge s={s} className="h-5 px-1.5 text-[11px]" />
+              {s.status_date ? <span className="truncate">từ {vdShort(s.status_date)}</span> : null}
+            </p>
+          </Row>
+        )}
+      />,
+    )
+
   return (
     <Card className="min-w-0">
       <CardHeader
@@ -301,7 +360,7 @@ function TodaySchedule() {
             const ongoing = now.minutes >= start && now.minutes < end
             const done = end <= now.minutes
             return (
-              <li key={c.id} className={cn("flex items-start gap-3 px-4 py-3 sm:px-5", ongoing && "bg-primary-light")}>
+              <li key={c.id} className={cn("flex items-start gap-3 px-4 py-3 sm:px-5", ongoing && "bg-primary-light [&_.text-muted]:text-foreground/75")}>
                 <span className={cn("w-12 shrink-0 text-sm font-semibold tabular-nums", done && "text-muted")}>
                   {c.start_time}
                   <span className="block text-xs font-normal text-muted">{c.end_time}</span>
@@ -355,7 +414,7 @@ export default function OverviewPage() {
     <div className="flex flex-col gap-4">
       <TodoCard />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <MiniStat label="Học viên" value={m.students.length} />
+        <MiniStat label="Học viên đang học" value={m.students.filter((s) => !s.status).length} />
         <MiniStat label="Giáo viên" value={m.teachers.length} />
         <MiniStat label="Buổi hôm nay" value={todayCount} />
         <MiniStat label="Đã thu tháng này" value={money(collected)} tone="success" />

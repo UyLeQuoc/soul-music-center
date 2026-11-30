@@ -2,13 +2,15 @@
    Gom mọi thứ về một học viên vào một chỗ: gói, buổi còn lại, lịch học, điểm danh gần đây, học phí. */
 import { createContext, useContext, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
-import { Pencil, Phone, Printer, Receipt } from "lucide-react"
+import { CalendarClock, ListChecks, Pencil, Phone, Printer, Receipt } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Badge, Subject } from "@/components/common"
 import { useMakeRenew } from "@/components/fees/invoice-forms"
+import { CourseReportDialog } from "@/components/students/course-report"
+import { StatusDialog, StudentStatusBadge } from "@/components/students/status"
 import { MARK_LABEL } from "@/lib/constants"
-import { invoiceKind, live, sessionTeacherId } from "@/lib/domain"
+import { invoiceKind, live, sessionTeacherId, sourceOf } from "@/lib/domain"
 import { DAYS, money, phoneFmt, today, vd } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import { cn } from "@/lib/utils"
@@ -60,6 +62,8 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
   const navigate = useNavigate()
   const makeRenew = useMakeRenew()
   const [busy, setBusy] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const s = m.student(id)
   if (!s) return <p className="p-5 text-sm text-muted">Không tìm thấy học viên.</p>
   const rem = m.remaining.get(s.id) ?? 0
@@ -83,6 +87,12 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
             {s.code ? <span>· Mã {s.code}</span> : null}
           </div>
         </SheetDescription>
+        {s.status ? (
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            <StudentStatusBadge s={s} />
+            {s.status_note ? <span className="text-muted">{s.status_note}</span> : null}
+          </div>
+        ) : null}
       </SheetHeader>
 
       <div className="grid grid-cols-2 gap-3 px-5 pb-4">
@@ -97,7 +107,7 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 px-5 pb-4">
+      <div className="grid grid-cols-2 gap-2 px-5 pb-4">
         {unpaid.length ? (
           <Button variant="default" onClick={() => go(`/hoc-phi?phieu=${unpaid[0].id}`)}>
             <Printer /> Mở phiếu chờ thu
@@ -119,24 +129,38 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
             <Receipt /> Tạo phiếu báo
           </Button>
         )}
+        <Button onClick={() => setReportOpen(true)}>
+          <ListChecks /> Thống kê buổi học
+        </Button>
+        <Button onClick={() => setStatusOpen(true)}>
+          <CalendarClock /> Đổi trạng thái
+        </Button>
         <Button onClick={() => go(`/hoc-vien?sua=${s.id}`)}>
           <Pencil /> Sửa thông tin
         </Button>
-        {s.phone ? (
-          <Button asChild>
-            <a href={`tel:${s.phone.replace(/[^\d+]/g, "")}`}>
-              <Phone /> Gọi
-            </a>
-          </Button>
-        ) : null}
       </div>
+      <StatusDialog open={statusOpen} onOpenChange={setStatusOpen} student={s} />
+      <CourseReportDialog open={reportOpen} onOpenChange={setReportOpen} studentId={s.id} />
 
       <Section title="Liên hệ">
         <dl className="grid grid-cols-[7rem_1fr] gap-y-1.5 text-sm">
           <dt className="text-muted">SĐT</dt>
-          <dd>{s.phone ? phoneFmt(s.phone) : <span className="text-muted">—</span>}</dd>
+          <dd className="flex items-center gap-2">
+            {s.phone ? (
+              <>
+                <span>{phoneFmt(s.phone)}</span>
+                <a href={`tel:${s.phone.replace(/[^\d+]/g, "")}`} className="-my-1 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-primary hover:bg-primary-light">
+                  <Phone className="size-3.5" aria-hidden /> Gọi
+                </a>
+              </>
+            ) : (
+              <span className="text-muted">—</span>
+            )}
+          </dd>
           <dt className="text-muted">Phụ huynh</dt>
           <dd>{s.parent || <span className="text-muted">—</span>}</dd>
+          <dt className="text-muted">Nguồn</dt>
+          <dd>{sourceOf(m, s) || <span className="text-muted">—</span>}</dd>
           <dt className="text-muted">Năm đăng ký</dt>
           <dd>{s.reg_year || <span className="text-muted">—</span>}</dd>
         </dl>

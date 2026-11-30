@@ -201,48 +201,9 @@ export interface LateRow {
   minutes: number
   deduct: number
 }
+/** Lương GV theo tháng — dùng chung payReport (có quy tắc 50% của bản v5). */
 export function monthReport(m: Model, ym: string) {
-  const pay = new Map<string, PayRow>()
-  const row = (t: Teacher) => {
-    let r = pay.get(t.id)
-    if (!r) pay.set(t.id, (r = { t, sessions: 0, h1: 0, hg: 0, hx: 0, pay: 0, lateCount: 0, lateMin: 0, deduct: 0 }))
-    return r
-  }
-  const late: LateRow[] = []
-  for (const k of m.attendanceKeys) {
-    const [d, cid] = k.split("|")
-    if (!d.startsWith(ym)) continue
-    const c = m.cls(cid)
-    const e = effectiveTeacherStatus(m, d, cid)
-    if (!c || (e !== "P" && e !== "M")) continue
-    const t = m.teacher(sessionTeacherId(m, d, c))
-    if (!t) continue
-    const h = classHours(c)
-    const ty = classType(c)
-    const r = row(t)
-    r.sessions++
-    if (ty === "1") r.h1 += h
-    else r.hg += h
-    r.pay += h * rate(t, ty)
-    const s = m.session(d, cid)
-    const lm = lateMinutes(s, c)
-    if (lm > 0) {
-      const dd = lateDeduction(m.settings, lm, t, ty)
-      r.lateMin += lm
-      r.lateCount++
-      r.deduct += dd
-      late.push({ date: d, teacher: t.name, cls: className(m, c), from: c.start_time, arrival: s?.arrival_time ?? "", minutes: lm, deduct: dd })
-    }
-  }
-  for (const x of live(m.db.extraShifts)) {
-    const t = m.teacher(x.teacher_id)
-    if (!t || !x.shift_date.startsWith(ym)) continue
-    const r = row(t)
-    r.hx += Number(x.hours) || 0
-    r.pay += (Number(x.hours) || 0) * rate(t, x.kind)
-  }
-  const payRows = m.teachers.map((t) => pay.get(t.id) ?? { t, sessions: 0, h1: 0, hg: 0, hx: 0, pay: 0, lateCount: 0, lateMin: 0, deduct: 0 })
-  return { payRows, late: late.sort((a, b) => a.date.localeCompare(b.date)) }
+  return payReport(m, `${ym}-01`, `${ym}-31`)
 }
 
 /** Bảng điểm danh tháng: student → ngày (1..31) → mã */
@@ -345,4 +306,351 @@ export function peopleOptions(m: Model, withTeachers = false, current?: string) 
   if (withTeachers) for (const t of m.teachers) a.push({ value: t.name, label: `${t.name} (Giáo viên)` })
   if (current && !a.some((x) => x.value === current)) a.push({ value: current, label: current })
   return a
+}
+
+/* ======================================================================
+   v5 — báo cáo theo kỳ, lương 50%, đánh giá GV, tài chính, bảo lưu, marketing
+   ====================================================================== */
+
+export type Period = "d" | "w" | "m" | "y"
+const pad2 = (n: number) => String(n).padStart(2, "0")
+const ymd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+/** Cộng n tháng, giữ ngày (không vượt cuối tháng). */
+export function addMonths(d: string, n: number) {
+  const [y, m, dd] = d.split("-").map(Number)
+  const x = new Date(y, m - 1 + n, 1)
+  const last = new Date(y, m + n, 0).getDate()
+  x.setDate(Math.min(dd, last))
+  return ymd(x)
+}
+/** [từ, đến, nhãn] của kỳ chứa ngày d. */
+export function periodRange(p: Period, d: string): [string, string, string] {
+  const y = d.slice(0, 4)
+  const mo = d.slice(5, 7)
+  const vdd = (s: string) => s.split("-").reverse().join("/")
+  if (p === "d") return [d, d, `Ngày ${vdd(d)}`]
+  if (p === "w") {
+    const [a, b] = weekRange(d)
+    return [a, b, `Tuần ${vdd(a)} – ${vdd(b)}`]
+  }
+  if (p === "m") return [`${y}-${mo}-01`, `${y}-${mo}-31`, `Tháng ${Number(mo)}/${y}`]
+  return [`${y}-01-01`, `${y}-12-31`, `Năm ${y}`]
+}
+export function shiftPeriod(p: Period, d: string, n: number) {
+  if (p === "d" || p === "w") {
+    const x = new Date(`${d}T00:00:00`)
+    x.setDate(x.getDate() + (p === "w" ? 7 * n : n))
+    return ymd(x)
+  }
+  return addMonths(d, p === "m" ? n : 12 * n)
+}
+const inRange = (d: string | null | undefined, a: string, b: string) => !!d && d >= a && d <= b
+
+/** Buổi chỉ có HV nghỉ không phép (không ai có mặt / học bù) mà GV vẫn đến: GV nhận 50%. */
+export function isHalfPay(m: Model, date: string, classId: string) {
+  const v = [...m.marks(date, classId).values()]
+  return v.length > 0 && v.includes("A") && !v.includes("P") && !v.includes("B")
+}
+
+export interface PayRowV5 extends PayRow {
+  /** Số buổi chỉ trả 50% */
+  halfCount: number
+}
+/** Lương GV trong khoảng [a, b]: giờ × đơn giá, 50% khi HV nghỉ không phép, trừ đi trễ. */
+export function payReport(m: Model, a: string, b: string) {
+  const pay = new Map<string, PayRowV5>()
+  const row = (t: Teacher) => {
+    let r = pay.get(t.id)
+    if (!r) pay.set(t.id, (r = { t, sessions: 0, h1: 0, hg: 0, hx: 0, pay: 0, lateCount: 0, lateMin: 0, deduct: 0, halfCount: 0 }))
+    return r
+  }
+  const late: LateRow[] = []
+  for (const k of m.attendanceKeys) {
+    const [d, cid] = k.split("|")
+    if (d < a || d > b) continue
+    const c = m.cls(cid)
+    const e = effectiveTeacherStatus(m, d, cid)
+    if (!c || (e !== "P" && e !== "M")) continue
+    const t = m.teacher(sessionTeacherId(m, d, c))
+    if (!t) continue
+    const h = classHours(c)
+    const ty = classType(c)
+    const f = isHalfPay(m, d, cid) ? 0.5 : 1
+    const r = row(t)
+    r.sessions++
+    if (ty === "1") r.h1 += h
+    else r.hg += h
+    r.pay += h * rate(t, ty) * f
+    if (f < 1) r.halfCount++
+    const s = m.session(d, cid)
+    const lm = lateMinutes(s, c)
+    if (lm > 0) {
+      const dd = lateDeduction(m.settings, lm, t, ty)
+      r.lateMin += lm
+      r.lateCount++
+      r.deduct += dd
+      late.push({ date: d, teacher: t.name, cls: className(m, c), from: c.start_time, arrival: s?.arrival_time ?? "", minutes: lm, deduct: dd })
+    }
+  }
+  for (const x of live(m.db.extraShifts)) {
+    const t = m.teacher(x.teacher_id)
+    if (!t || !inRange(x.shift_date, a, b)) continue
+    const r = row(t)
+    r.hx += Number(x.hours) || 0
+    r.pay += (Number(x.hours) || 0) * rate(t, x.kind)
+  }
+  const payRows = m.teachers.map((t) => pay.get(t.id) ?? { t, sessions: 0, h1: 0, hg: 0, hx: 0, pay: 0, lateCount: 0, lateMin: 0, deduct: 0, halfCount: 0 })
+  return { payRows, late: late.sort((x, y) => x.date.localeCompare(y.date)) }
+}
+
+/** Ô số liệu Báo cáo theo kỳ. */
+export function rangeStats(m: Model, a: string, b: string) {
+  let held = 0
+  let teacherAbsent = 0
+  const c = { P: 0, L: 0, A: 0, B: 0 }
+  const present = new Set<string>()
+  const absent = new Set<string>()
+  for (const k of m.attendanceKeys) {
+    const [d, cid] = k.split("|")
+    if (d < a || d > b || !m.cls(cid)) continue
+    const e = effectiveTeacherStatus(m, d, cid)
+    if (e === "P" || e === "M") held++
+    else if (e === "A") teacherAbsent++
+  }
+  for (const x of m.db.marks) {
+    if (!inRange(x.session_date, a, b) || !m.student(x.student_id)) continue
+    c[x.status]++
+    if (x.status === "P" || x.status === "B") present.add(x.student_id)
+    else absent.add(x.student_id)
+  }
+  const invs = live(m.db.invoices)
+  const paid = invs.filter((i) => i.paid && inRange(i.paid_date, a, b))
+  const owe = invs.filter((i) => !i.paid)
+  const sum = (l: Invoice[]) => l.reduce((x, i) => x + (Number(i.amount) || 0), 0)
+  const low = m.students.filter((s) => !s.status && (m.remaining.get(s.id) ?? 0) <= 1)
+  return {
+    held,
+    teacherAbsent,
+    scheduled: m.classes.length,
+    marks: c,
+    presentStudents: present.size,
+    absentStudents: absent.size,
+    paid,
+    paidNew: paid.filter((i) => i.kind === "new"),
+    paidRenew: paid.filter((i) => i.kind === "renew"),
+    owe,
+    low,
+    hold: m.students.filter((s) => s.status === "hold").length,
+    left: m.students.filter((s) => s.status === "left").length,
+    sum,
+    distinct: (l: Invoice[]) => new Set(l.map((i) => i.student_id)).size,
+  }
+}
+
+/** Xếp hạng chốt học viên trong khoảng [a, b] (bản theo kỳ của closerRanking). */
+export function closerRankingRange(m: Model, a: string, b: string) {
+  const people = new Map<string, { month: number; total: number }>()
+  const add = (n: string, inP: boolean) => {
+    if (!n) return
+    const o = people.get(n) ?? { month: 0, total: 0 }
+    o.total++
+    if (inP) o.month++
+    people.set(n, o)
+  }
+  const won = live(m.db.leads).filter((l) => l.status === "Thành công")
+  const wonIds = new Set(won.map((l) => l.id))
+  for (const l of won) add(l.advisor, inRange(l.converted_date ?? l.contact_date, a, b))
+  for (const i of live(m.db.invoices)) {
+    if (i.kind !== "new" || !i.advisor) continue
+    const s = m.student(i.student_id)
+    if (s?.lead_id && wonIds.has(s.lead_id)) continue
+    add(i.advisor, inRange(i.issue_date, a, b))
+  }
+  const staffNames = new Set(live(m.db.staff).map((s) => s.name))
+  const teacherNames = new Set(m.teachers.map((t) => t.name))
+  return [...people.entries()]
+    .map(([name, o]) => ({ name, role: staffNames.has(name) ? "Nhân viên" : teacherNames.has(name) ? "Giáo viên" : "", inPeriod: o.month, total: o.total }))
+    .sort((x, y) => y.inPeriod - x.inPeriod || y.total - x.total)
+}
+
+/** Đánh giá giáo viên: giữ chân = (đang học + bảo lưu) ÷ tổng HV từng học với GV; còn lại tính trong kỳ. */
+export function teacherEval(m: Model, a: string, b: string, payRows: PayRowV5[]) {
+  type Acc = { active: Set<string>; hold: Set<string>; left: Set<string>; P: number; L: number; A: number; B: number; renew: number; sub: number; taught: number }
+  const st = new Map<string, Acc>()
+  const g = (t: string) => {
+    let o = st.get(t)
+    if (!o) st.set(t, (o = { active: new Set(), hold: new Set(), left: new Set(), P: 0, L: 0, A: 0, B: 0, renew: 0, sub: 0, taught: 0 }))
+    return o
+  }
+  for (const c of m.classes) if (c.teacher_id) for (const s of c.student_ids) g(c.teacher_id).active.add(s)
+  for (const s of m.students) if (s.status) for (const t of s.left_teacher_ids) g(t)[s.status === "hold" ? "hold" : "left"].add(s.id)
+  for (const k of m.attendanceKeys) {
+    const [d, cid] = k.split("|")
+    const c = m.cls(cid)
+    if (!c || d < a || d > b) continue
+    const t = sessionTeacherId(m, d, c)
+    if (!t) continue
+    const o = g(t)
+    const e = effectiveTeacherStatus(m, d, cid)
+    if (e === "P" || e === "M") o.taught++
+    const s = m.session(d, cid)
+    if (c.teacher_id && s?.teacher_id && s.teacher_id !== c.teacher_id) o.sub++
+    for (const v of m.marks(d, cid).values()) o[v]++
+  }
+  for (const i of live(m.db.invoices)) {
+    if (!i.paid || i.kind !== "renew" || !inRange(i.paid_date, a, b)) continue
+    for (const c of m.classes) if (c.teacher_id && c.student_ids.includes(i.student_id)) g(c.teacher_id).renew++
+  }
+  const lateBy = new Map(payRows.map((r) => [r.t.id, r.lateCount]))
+  return m.teachers.map((t) => {
+    const o = g(t.id)
+    const total = o.active.size + o.hold.size + o.left.size
+    const att = o.P + o.B + o.L + o.A
+    return {
+      t,
+      active: o.active.size,
+      hold: o.hold.size,
+      left: o.left.size,
+      retention: total ? Math.round(((o.active.size + o.hold.size) * 100) / total) : null,
+      taught: o.taught,
+      attendanceRate: att ? Math.round(((o.P + o.B) * 100) / att) : null,
+      unexcused: o.A,
+      renew: o.renew,
+      late: lateBy.get(t.id) ?? 0,
+      sub: o.sub,
+    }
+  })
+}
+
+/** Giờ của một ca nhân viên (qua nửa đêm thì cộng 24h). */
+export const staffShiftHours = (from: string, to: string) => {
+  const f = timeToMin(from) ?? 0
+  const t = timeToMin(to) ?? 0
+  const h = (t - f) / 60
+  return h < 0 ? h + 24 : h
+}
+
+/** Lương nhân viên trong kỳ = giờ làm × lương/giờ (lương/giờ chỉ quản trị viên đọc được). */
+export function staffPay(m: Model, a: string, b: string) {
+  const hours = new Map<string, number>()
+  for (const x of live(m.db.staffShifts)) if (inRange(x.shift_date, a, b)) hours.set(x.staff_id, (hours.get(x.staff_id) ?? 0) + staffShiftHours(x.start_time, x.end_time))
+  const rateOf = new Map(m.db.staffRates.map((r) => [r.staff_id, Number(r.hourly_rate) || 0]))
+  return live(m.db.staff).map((s) => {
+    const h = hours.get(s.id) ?? 0
+    const r = rateOf.get(s.id) ?? 0
+    return { s, hours: h, rate: r, pay: h * r }
+  })
+}
+
+/** Tài chính trong kỳ: doanh thu (phiếu đã thu), chi phí (GV, NV, chi phí khác, chi phí bài đăng), lợi nhuận. */
+export function financeReport(m: Model, a: string, b: string) {
+  const revenue = live(m.db.invoices).filter((i) => i.paid && inRange(i.paid_date, a, b)).reduce((x, i) => x + (Number(i.amount) || 0), 0)
+  const { payRows, late } = payReport(m, a, b)
+  const teacherGross = payRows.reduce((x, r) => x + r.pay, 0)
+  const teacherDeduct = payRows.reduce((x, r) => x + r.deduct, 0)
+  const teacherPay = teacherGross - teacherDeduct
+  const staffRows = staffPay(m, a, b)
+  const staffTotal = staffRows.reduce((x, r) => x + r.pay, 0)
+  const expenses = live(m.db.expenses).filter((x) => inRange(x.expense_date, a, b)).sort((x, y) => y.expense_date.localeCompare(x.expense_date))
+  const byCat = new Map<string, number>()
+  for (const x of expenses) byCat.set(x.category, (byCat.get(x.category) ?? 0) + (Number(x.amount) || 0))
+  const postCost = live(m.db.posts).filter((x) => inRange(x.post_date, a, b)).reduce((x, p) => x + (Number(p.cost) || 0), 0)
+  const other = expenses.reduce((x, e) => x + (Number(e.amount) || 0), 0) + postCost
+  const cost = teacherPay + staffTotal + other
+  const lines: [string, number][] = [
+    ["Lương giáo viên", teacherPay],
+    ["Lương nhân viên", staffTotal],
+    ...[...byCat.entries()].filter(([, v]) => v),
+    ...(postCost ? ([["Marketing (chi phí bài đăng / quảng cáo)", postCost]] as [string, number][]) : []),
+  ]
+  return { revenue, payRows, late, teacherGross, teacherDeduct, teacherPay, staffRows, staffTotal, expenses, postCost, other, cost, profit: revenue - cost, lines }
+}
+
+/* ---------- Bảo lưu / nghỉ học ---------- */
+export const isActiveStudent = (s: Student) => !s.status
+/**
+ * Đổi trạng thái học viên như app v5: bảo lưu / nghỉ thì rút khỏi lớp (nhớ lớp và GV),
+ * quay lại học thì xếp lại vào lớp cũ còn chỗ. Trả về các thay đổi để ghi DB.
+ */
+export function planStatusChange(m: Model, s: Student, st: Student["status"], date: string, note: string) {
+  const classPatches: { id: string; student_ids: string[] }[] = []
+  const lost: string[] = []
+  let patch: Partial<Student>
+  if (!st) {
+    for (const cid of s.held_class_ids) {
+      const c = m.cls(cid)
+      if (!c || c.deleted_at || c.student_ids.includes(s.id)) continue
+      if (capacity(c) - c.student_ids.length > 0) classPatches.push({ id: c.id, student_ids: [...c.student_ids, s.id] })
+      else lost.push(`${className(m, c)} (${["CN", "T2", "T3", "T4", "T5", "T6", "T7"][c.weekday]} ${c.start_time})`)
+    }
+    patch = { status: "", status_date: null, hold_until: null, held_class_ids: [], status_note: note }
+  } else {
+    patch = { status: st, status_date: date, hold_until: st === "hold" ? addMonths(date, 1) : null, status_note: note }
+    if (!s.status) {
+      const cs = m.classes.filter((c) => c.student_ids.includes(s.id))
+      patch.held_class_ids = cs.map((c) => c.id)
+      patch.left_teacher_ids = [...new Set(cs.map((c) => c.teacher_id).filter(Boolean) as string[])]
+      for (const c of cs) classPatches.push({ id: c.id, student_ids: c.student_ids.filter((x) => x !== s.id) })
+    }
+  }
+  return { patch, classPatches, lost }
+}
+/** Bảo lưu sắp hết hạn (≤ 7 ngày tới) hoặc đã hết hạn. */
+export function holdsDue(m: Model, today: string) {
+  const limit = shiftPeriod("d", today, 7)
+  return m.students.filter((s) => s.status === "hold" && s.hold_until && s.hold_until <= limit).sort((x, y) => (x.hold_until ?? "").localeCompare(y.hold_until ?? ""))
+}
+
+/** Thống kê buổi học trong khoá (từ lần thu tiền gần nhất) hoặc toàn bộ lịch sử — để gửi phụ huynh. */
+export function courseReport(m: Model, studentId: string, all: boolean) {
+  const lastPaid = live(m.db.invoices)
+    .filter((i) => i.student_id === studentId && i.paid && i.paid_date)
+    .sort((x, y) => (y.paid_date ?? "").localeCompare(x.paid_date ?? ""))[0]
+  const from = !all && lastPaid ? (lastPaid.paid_date as string) : ""
+  const rows = m.db.marks
+    .filter((x) => x.student_id === studentId && (!from || x.session_date >= from))
+    .sort((x, y) => x.session_date.localeCompare(y.session_date))
+    .map((x) => {
+      const c = m.cls(x.class_id)
+      return { date: x.session_date, status: x.status, cls: c, teacher: c ? m.teacher(sessionTeacherId(m, x.session_date, c)) : undefined }
+    })
+  const n = { P: 0, L: 0, A: 0, B: 0 }
+  for (const r of rows) n[r.status]++
+  return { lastPaid, from, rows, counts: n, charged: n.P + n.A + n.B, remaining: m.remaining.get(studentId) ?? 0 }
+}
+
+/* ---------- Marketing ---------- */
+export const sourceOf = (m: Model, s: Student) => s.source || (s.lead_id ? (m.db.leads.find((l) => l.id === s.lead_id)?.source ?? "") : "")
+export function marketingReport(m: Model, a: string, b: string) {
+  const posts = live(m.db.posts).filter((x) => inRange(x.post_date, a, b)).sort((x, y) => y.post_date.localeCompare(x.post_date))
+  const leads = live(m.db.leads)
+  const newLeads = leads.filter((l) => inRange(l.contact_date, a, b))
+  const won = leads.filter((l) => l.status === "Thành công" && inRange(l.converted_date ?? l.contact_date, a, b))
+  const paid = live(m.db.invoices).filter((i) => i.paid && inRange(i.paid_date, a, b))
+  type G = { posts: number; views: number; inter: number; cost: number; leads: number; won: number; revenue: number }
+  const G = new Map<string, G>()
+  const g = (k: string) => {
+    const key = k || "Chưa rõ"
+    let o = G.get(key)
+    if (!o) G.set(key, (o = { posts: 0, views: 0, inter: 0, cost: 0, leads: 0, won: 0, revenue: 0 }))
+    return o
+  }
+  for (const p of posts) {
+    const o = g(p.platform)
+    o.posts++
+    o.views += Number(p.views) || 0
+    o.inter += Number(p.interactions) || 0
+    o.cost += Number(p.cost) || 0
+  }
+  for (const l of newLeads) g(l.source).leads++
+  for (const l of won) g(l.source).won++
+  for (const i of paid) {
+    const s = m.student(i.student_id)
+    g(s ? sourceOf(m, s) : "").revenue += Number(i.amount) || 0
+  }
+  const total = { posts: 0, views: 0, inter: 0, cost: 0, leads: 0, won: 0, revenue: 0 }
+  for (const o of G.values()) for (const k of Object.keys(total) as (keyof G)[]) total[k] += o[k]
+  const knownRevenue = [...G.entries()].filter(([k]) => k !== "Chưa rõ").reduce((x, [, o]) => x + o.revenue, 0)
+  const byPlatform = [...G.entries()].sort((x, y) => y[1].won - x[1].won || y[1].leads - x[1].leads)
+  return { posts, newLeads, won, byPlatform, total, knownRevenue, noSource: newLeads.filter((l) => !l.source).length }
 }

@@ -33,7 +33,7 @@ function DueCard({ onCreated }: { onCreated: (inv: Invoice) => void }) {
   const [all, setAll] = useState(false)
   const owing = new Set(live(m.db.invoices).filter((i) => !i.paid).map((i) => i.student_id))
   const low = m.students
-    .filter((s) => (m.remaining.get(s.id) ?? 0) <= 1)
+    .filter((s) => !s.status && (m.remaining.get(s.id) ?? 0) <= 1)
     .sort((a, b) => (m.remaining.get(a.id) ?? 0) - (m.remaining.get(b.id) ?? 0) || byName(a, b))
   return (
     <Card className="overflow-hidden">

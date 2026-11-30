@@ -1,0 +1,37 @@
+/* Ô lương/giờ sửa tại chỗ: gõ số, rời ô (hoặc Enter) thì lưu. Hiện phân cách nghìn kiểu Việt. */
+import { useState } from "react"
+import { Input } from "@/components/ui/input"
+import { num } from "@/lib/format"
+import { cn } from "@/lib/utils"
+
+export function RateInput({ value, onSave, label, className }: { value: number; onSave: (v: number) => void; label: string; className?: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft === null) return
+    const v = Number(draft.replace(/\D/g, "")) || 0
+    setDraft(null)
+    if (v !== value) onSave(v)
+  }
+  return (
+    <div className={cn("relative", className)}>
+      <Input
+        inputMode="numeric"
+        aria-label={label}
+        placeholder="0"
+        value={draft ?? (value ? num(value) : "")}
+        onChange={(e) => {
+          const d = e.target.value.replace(/\D/g, "")
+          setDraft(d ? num(Number(d)) : "")
+        }}
+        onFocus={(e) => e.target.select()}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur()
+          if (e.key === "Escape") setDraft(null)
+        }}
+        className={cn("h-8 rounded-lg pr-7 text-right tabular-nums", !value && draft === null && "border-[var(--warning)]")}
+      />
+      <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted">đ</span>
+    </div>
+  )
+}

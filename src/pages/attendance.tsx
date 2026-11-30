@@ -12,6 +12,7 @@ import { Badge, Card, DateNav, DatePicker, EmptyState, Subject, TimeInput } from
 import { useNow } from "@/components/overview/use-now"
 import { Segmented } from "@/components/schedule/shared"
 import { StudentLink } from "@/components/student-panel"
+import { MonthMatrix } from "@/components/attendance/month-matrix"
 import { FormDialog } from "@/components/form-dialog"
 import { MARK_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
@@ -347,7 +348,7 @@ function ExtraShifts({ date }: { date: string }) {
   )
 }
 
-export default function AttendancePage() {
+function DailyAttendance() {
   const m = useM()
   const now = useNow()
   const [params, setParams] = useSearchParams()
@@ -469,6 +470,35 @@ export default function AttendancePage() {
       )}
 
       <ExtraShifts date={date} />
+    </div>
+  )
+}
+
+/** Điểm danh: theo ngày (mặc định) hoặc bảng điểm danh tháng (?xem=thang), như hai nút của bản v5. */
+export default function AttendancePage() {
+  const [params, setParams] = useSearchParams()
+  const view = params.get("xem") === "thang" ? "thang" : "ngay"
+  const setView = (v: "ngay" | "thang") =>
+    setParams(
+      (p) => {
+        if (v === "thang") p.set("xem", "thang")
+        else p.delete("xem")
+        return p
+      },
+      { replace: true },
+    )
+  return (
+    <div className="flex flex-col gap-4">
+      <Segmented<"ngay" | "thang">
+        label="Chế độ xem điểm danh"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "ngay", label: "Theo ngày" },
+          { value: "thang", label: "Bảng tháng" },
+        ]}
+      />
+      {view === "thang" ? <MonthMatrix /> : <DailyAttendance />}
     </div>
   )
 }

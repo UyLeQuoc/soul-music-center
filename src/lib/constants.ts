@@ -59,3 +59,12 @@ export const MARK_LABEL = { P: "Có mặt", L: "Phép", A: "Không phép", B: "H
 /** Mã một chữ trong bảng tháng, giữ như sổ cũ: C · P · K · B */
 export const MARK_CODE = { P: "C", L: "P", A: "K", B: "B" } as const
 export const TEACHER_STATUS_LABEL = { "": "Chưa điểm danh", P: "Có dạy", M: "Dạy bù", A: "Vắng" } as const
+
+/* ===== v5: Marketing, Tài chính, bảo lưu ===== */
+export const PLATFORMS = ["Facebook", "TikTok", "Instagram", "Zalo", "YouTube", "Google", "Website"]
+export const POST_PLATFORMS = [...PLATFORMS, "Khác"]
+/** Nguồn khách / học viên biết đến trung tâm */
+export const SOURCES = [...PLATFORMS, "Giới thiệu", "Vãng lai", "Khác"]
+export const POST_FORMATS = ["Video ngắn", "Ảnh", "Bài viết", "Livestream", "Quảng cáo trả phí", "Khác"]
+export const EXPENSE_CATS = ["Mặt bằng", "Điện nước", "Internet / Điện thoại", "Chi tiêu văn phòng", "Marketing", "Sửa chữa / Thiết bị", "Khác"]
+export const STUDENT_STATUS = { "": "Đang học", hold: "Bảo lưu", left: "Nghỉ học" } as const

@@ -14,6 +14,9 @@ export const TABLE_LABEL: Record<string, string> = {
   attendance_sessions: "Buổi điểm danh",
   attendance_marks: "Điểm danh",
   settings: "Cài đặt",
+  posts: "Bài đăng",
+  expenses: "Chi phí",
+  staff_rates: "Lương/giờ nhân viên",
 }
 
 export const FIELD_LABEL: Record<string, string> = {
@@ -71,6 +74,23 @@ export const FIELD_LABEL: Record<string, string> = {
   bank_code: "Ngân hàng",
   bank_account: "Số tài khoản",
   bank_holder: "Chủ tài khoản",
+  status_date: "Ngày đổi trạng thái",
+  hold_until: "Bảo lưu đến",
+  status_note: "Ghi chú trạng thái",
+  source: "Nguồn",
+  post_date: "Ngày đăng",
+  platform: "Nền tảng",
+  format: "Hình thức",
+  title: "Nội dung",
+  link: "Link",
+  posted_by: "Người đăng",
+  views: "Lượt xem",
+  interactions: "Tương tác",
+  contacts: "Liên hệ",
+  cost: "Chi phí",
+  expense_date: "Ngày chi",
+  category: "Khoản chi",
+  hourly_rate: "Lương/giờ",
 }
 
 const MARK = { P: "Có mặt", L: "Phép", A: "Không phép", B: "Học bù" } as Record<string, string>
@@ -105,6 +125,12 @@ export function rowLabel(m: Model, table: string, r: Row | null | undefined): st
       return `${m.db.staff.find((s) => s.id === r.staff_id)?.name ?? ""} · ${r.shift} ${vd(String(r.shift_date))}`
     case "settings":
       return "Cài đặt trung tâm"
+    case "posts":
+      return `${r.platform} · ${r.title || vd(String(r.post_date))}`
+    case "expenses":
+      return `${r.category} · ${money(Number(r.amount))} · ${vd(String(r.expense_date))}`
+    case "staff_rates":
+      return m.db.staff.find((s) => s.id === r.staff_id)?.name ?? ""
     default:
       return String(r.id ?? "")
   }
@@ -125,7 +151,7 @@ export function fieldValue(m: Model, key: string, v: unknown): string {
     case "weekday":
       return DAYS[Number(v)] ?? String(v)
     case "status":
-      return MARK[String(v)] ?? String(v)
+      return MARK[String(v)] ?? ({ hold: "Bảo lưu", left: "Nghỉ học" } as Record<string, string>)[String(v)] ?? String(v)
     case "teacher_status":
       return TSTAT[String(v)] ?? String(v)
     case "kind":
@@ -136,6 +162,8 @@ export function fieldValue(m: Model, key: string, v: unknown): string {
     case "amount":
     case "rate_1on1":
     case "rate_group":
+    case "cost":
+    case "hourly_rate":
       return money(Number(v))
     default:
       if (typeof v === "boolean") return v ? "Có" : "Không"

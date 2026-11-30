@@ -115,7 +115,10 @@ function LeadCard({ l, h, compact, dragging, onDragStart, onDragEnd }: {
         </div>
         <CardMenu l={l} h={h} />
       </div>
-      <Subject name={l.subject} className="text-xs text-muted" />
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+        <Subject name={l.subject} className="min-w-0" />
+        {l.source ? <span className="shrink-0 truncate">· {l.source}</span> : null}
+      </div>
       {meta && !compact ? <p className="truncate text-xs text-muted tabular-nums">{meta}</p> : null}
       {!compact ? <FollowUpBadge l={l} withDate /> : null}
       <ConvertButton l={l} h={h} className="mt-1 w-full" />

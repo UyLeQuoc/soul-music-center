@@ -10,6 +10,8 @@ const AttendancePage = lazy(() => import("@/pages/attendance"))
 const FeesPage = lazy(() => import("@/pages/fees"))
 const HistoryPage = lazy(() => import("@/pages/history"))
 const LeadsPage = lazy(() => import("@/pages/leads"))
+const MarketingPage = lazy(() => import("@/pages/marketing"))
+const FinancePage = lazy(() => import("@/pages/finance"))
 const OverviewPage = lazy(() => import("@/pages/overview"))
 const ReportsPage = lazy(() => import("@/pages/reports"))
 const SchedulePage = lazy(() => import("@/pages/schedule"))
@@ -33,6 +35,8 @@ function Gate() {
           <Route path="hoc-vien" element={<StudentsPage />} />
           <Route path="tiem-nang" element={<LeadsPage />} />
           <Route path="hoc-phi" element={<FeesPage />} />
+          <Route path="marketing" element={<MarketingPage />} />
+          <Route path="tai-chinh" element={<FinancePage />} />
           <Route path="giao-vien" element={<TeachersPage />} />
           <Route path="nhan-vien" element={<StaffPage />} />
           <Route path="bao-cao" element={<ReportsPage />} />

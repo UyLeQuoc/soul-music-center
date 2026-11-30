@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { toast } from "sonner"
-import { BellRing, Columns3, MoreHorizontal, Pencil, Phone, Plus, Table2, Trash2, UserPlus, Users } from "lucide-react"
+import { BellRing, Columns3, MoreHorizontal, Pencil, Phone, Plus, Table2, Trash2, UserPlus, UserX, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -12,7 +12,7 @@ import { DataTable, Pagination } from "@/components/reports/data-table"
 import { FollowUpBadge, LeadBoard } from "@/components/leads/kanban"
 import { byUrgency, followUp } from "@/components/leads/follow-up"
 import { Segmented } from "@/components/schedule/shared"
-import { LEAD_STATUSES, SUBJECTS, subjectDot } from "@/lib/constants"
+import { LEAD_STATUSES, SOURCES, SUBJECTS, subjectDot } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { genCode, live, peopleOptions } from "@/lib/domain"
 import { matches, phoneFmt, today, vd } from "@/lib/format"
@@ -51,6 +51,48 @@ function StatusSelect({ lead, onChange, className }: { lead: Lead; onChange: (v:
   )
 }
 
+const NONE = "__none"
+const EMPTY_TONE = "border-[var(--warning)]/40 text-[var(--warning)]"
+
+/** Nguồn khách (nền tảng / kênh biết đến trung tâm), sửa ngay trên dòng. Chưa rõ thì tô vàng để nhắc. */
+function SourceSelect({ lead, onChange, className }: { lead: Lead; onChange: (v: string) => void; className?: string }) {
+  const opts = lead.source && !SOURCES.includes(lead.source) ? [...SOURCES, lead.source] : SOURCES
+  return (
+    <Select value={lead.source || NONE} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
+      <SelectTrigger size="sm" className={cn("w-36", !lead.source && EMPTY_TONE, className)} aria-label={`Nguồn của ${lead.name}`}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NONE}>Chưa rõ nguồn</SelectItem>
+        {opts.map((s) => (
+          <SelectItem key={s} value={s}>
+            {s}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Người tư vấn / chốt (nhân viên hoặc giáo viên), sửa ngay trên dòng. */
+function AdvisorSelect({ lead, options, onChange, className }: { lead: Lead; options: { value: string; label: string }[]; onChange: (v: string) => void; className?: string }) {
+  return (
+    <Select value={lead.advisor || NONE} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
+      <SelectTrigger size="sm" className={cn("w-40", !lead.advisor && EMPTY_TONE, className)} aria-label={`Người tư vấn của ${lead.name}`}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NONE}>Chưa có tư vấn</SelectItem>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 export default function LeadsPage() {
   const m = useM()
   const mut = useMutations()
@@ -61,6 +103,7 @@ export default function LeadsPage() {
   const [edit, setEdit] = useState<Lead | "new" | null>(null)
   const [converting, setConverting] = useState<string | null>(null)
   const [callback, setCallback] = useState(false)
+  const [noAdvisor, setNoAdvisor] = useState(false)
   const [params, setParams] = useSearchParams()
   const xem = params.get("xem")
   const view: "bang" | "cot" = xem === "cot" || xem === "bang" ? xem : typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches ? "cot" : "bang"
@@ -75,6 +118,7 @@ export default function LeadsPage() {
       setQ(qParam)
       setFilter("")
       setCallback(false)
+      setNoAdvisor(false)
       setPage(1)
     }
     if (themParam) setEdit("new")
@@ -92,10 +136,12 @@ export default function LeadsPage() {
   const all = live(m.db.leads)
   const won = all.filter((l) => l.status === "Thành công").length
   const dueCount = all.filter((l) => followUp(l)).length
+  const noAdvisorCount = all.filter((l) => !l.advisor).length
+  const advisorOpts = (cur?: string) => peopleOptions(m, true, cur)
   /* Lọc chung cho cả hai chế độ xem (tìm + cần gọi lại); bảng lọc thêm theo trạng thái. */
   const searched = useMemo(
-    () => all.filter((l) => (!callback || followUp(l)) && matches(q, l.name, l.phone, l.parent, l.subject, l.advisor, l.note)),
-    [all, callback, q],
+    () => all.filter((l) => (!callback || followUp(l)) && (!noAdvisor || !l.advisor) && matches(q, l.name, l.phone, l.parent, l.subject, l.advisor, l.source, l.note)),
+    [all, callback, noAdvisor, q],
   )
   const rows = useMemo(() => searched.filter((l) => !filter || l.status === filter).sort(byUrgency), [searched, filter])
   const pages = Math.max(1, Math.ceil(rows.length / PAGE))
@@ -124,6 +170,7 @@ export default function LeadsPage() {
         code: genCode(base, m.db.students),
         code_manual: false,
         lead_id: l.id,
+        source: l.source ?? "",
         meta: {},
       })
       await mut.patch("leads", l.id, { status: "Thành công", converted: true, converted_date: l.converted_date ?? today() })
@@ -190,44 +237,63 @@ export default function LeadsPage() {
         </div>
       </div>
 
-      <Toolbar>
-        <Segmented
-          label="Chế độ xem"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "bang", label: <span className="flex items-center gap-1.5"><Table2 className="size-4" aria-hidden />Bảng</span> },
-            { value: "cot", label: <span className="flex items-center gap-1.5"><Columns3 className="size-4" aria-hidden />Cột</span> },
-          ]}
-        />
-        <SearchInput
-          value={q}
-          onChange={(v) => {
-            setQ(v)
-            setPage(1)
-          }}
-          placeholder="Tìm tên, SĐT…"
-          className="sm:w-80"
-        />
-        <button
-          type="button"
-          aria-pressed={callback}
-          onClick={() => {
-            setCallback(!callback)
-            setPage(1)
-          }}
-          className={cn(
-            "flex h-10 w-fit shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-sm transition-colors",
-            callback ? "border-transparent bg-[var(--warning-bg)] font-medium text-[var(--warning)]" : "border-border-strong bg-surface text-foreground/80 hover:bg-button-hover",
-          )}
-        >
-          <BellRing className="size-4" aria-hidden />
-          Cần gọi lại <span className="tabular-nums">({dueCount})</span>
-        </button>
-        <Button variant="default" className="sm:ml-auto" onClick={() => setEdit("new")}>
-          <Plus /> Thêm học viên tiềm năng
-        </Button>
-      </Toolbar>
+      <div className="flex flex-col gap-2">
+        <Toolbar>
+          <Segmented
+            label="Chế độ xem"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "bang", label: <span className="flex items-center gap-1.5"><Table2 className="size-4" aria-hidden />Bảng</span> },
+              { value: "cot", label: <span className="flex items-center gap-1.5"><Columns3 className="size-4" aria-hidden />Cột</span> },
+            ]}
+          />
+          <SearchInput
+            value={q}
+            onChange={(v) => {
+              setQ(v)
+              setPage(1)
+            }}
+            placeholder="Tìm tên, SĐT…"
+            className="sm:w-80"
+          />
+          <Button variant="default" className="sm:ml-auto" onClick={() => setEdit("new")}>
+            <Plus /> Thêm học viên tiềm năng
+          </Button>
+        </Toolbar>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={callback}
+            onClick={() => {
+              setCallback(!callback)
+              setPage(1)
+            }}
+            className={cn(
+              "flex h-10 w-fit shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-sm transition-colors",
+              callback ? "border-transparent bg-[var(--warning-bg)] font-medium text-[var(--warning)]" : "border-border-strong bg-surface text-foreground/80 hover:bg-button-hover",
+            )}
+          >
+            <BellRing className="size-4" aria-hidden />
+            Cần gọi lại <span className="tabular-nums">({dueCount})</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={noAdvisor}
+            onClick={() => {
+              setNoAdvisor(!noAdvisor)
+              setPage(1)
+            }}
+            className={cn(
+              "flex h-10 w-fit shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-sm transition-colors",
+              noAdvisor ? "border-transparent bg-[var(--warning-bg)] font-medium text-[var(--warning)]" : "border-border-strong bg-surface text-foreground/80 hover:bg-button-hover",
+            )}
+          >
+            <UserX className="size-4" aria-hidden />
+            Chưa có người tư vấn <span className="tabular-nums">({noAdvisorCount})</span>
+          </button>
+        </div>
+      </div>
 
       {view === "cot" ? (
         searched.length ? (
@@ -248,13 +314,14 @@ export default function LeadsPage() {
           <Card>
             <EmptyState
               icon={callback ? BellRing : Users}
-              title={callback ? "Không có khách nào cần gọi lại" : "Không có học viên tiềm năng nào khớp"}
+              title={callback ? "Không có khách nào cần gọi lại" : noAdvisor ? "Khách nào cũng đã có người tư vấn" : "Không có học viên tiềm năng nào khớp"}
               description={callback ? "Khách có ngày hẹn tới hôm nay hoặc đã qua sẽ hiện ở đây." : "Thử từ khoá khác."}
               action={
                 <Button
                   onClick={() => {
                     setQ("")
                     setCallback(false)
+                    setNoAdvisor(false)
                   }}
                 >
                   Xoá lọc
@@ -272,20 +339,22 @@ export default function LeadsPage() {
               rows={shown}
               rowKey={(l) => l.id}
               cols={[
-                { key: "d", head: "Ngày", cell: (l) => (l.contact_date ? vd(l.contact_date) : <span className="text-muted">—</span>), className: "whitespace-nowrap" },
+                { key: "d", head: "Ngày", cell: (l) => (l.contact_date ? vd(l.contact_date) : <span className="text-muted">—</span>), className: "hidden whitespace-nowrap 2xl:table-cell" },
                 {
                   key: "n",
                   head: "Học viên",
                   cell: (l) => (
                     <div className="min-w-0">
-                      <p className="max-w-56 truncate font-medium" title={l.name}>{l.name}</p>
-                      {l.parent ? <p className="max-w-56 truncate text-xs text-muted">PH: {l.parent}</p> : null}
+                      <p className="max-w-52 truncate font-medium" title={l.name}>{l.name}</p>
+                      {l.phone || l.parent ? (
+                        <p className="max-w-52 truncate text-xs text-muted tabular-nums">{[l.phone ? phoneFmt(l.phone) : "", l.parent ? `PH: ${l.parent}` : ""].filter(Boolean).join(" · ")}</p>
+                      ) : null}
                     </div>
                   ),
                 },
-                { key: "p", head: "SĐT", cell: (l) => (l.phone ? <a href={`tel:${l.phone.split(",")[0].replace(/\s/g, "")}`} className="whitespace-nowrap tabular-nums hover:underline">{phoneFmt(l.phone)}</a> : <span className="text-muted">—</span>) },
-                { key: "s", head: "Môn", cell: (l) => <Subject name={l.subject} className="whitespace-nowrap" /> },
-                { key: "a", head: "Tư vấn", cell: (l) => l.advisor || <span className="text-muted">—</span>, className: "hidden xl:table-cell" },
+                { key: "s", head: "Môn", cell: (l) => <Subject name={l.subject} className="whitespace-nowrap" />, className: "hidden xl:table-cell" },
+                { key: "src", head: "Nguồn", cell: (l) => <SourceSelect lead={l} onChange={(v) => void mut.patch("leads", l.id, { source: v })} /> },
+                { key: "a", head: "Tư vấn", cell: (l) => <AdvisorSelect lead={l} options={advisorOpts(l.advisor)} onChange={(v) => void mut.patch("leads", l.id, { advisor: v })} /> },
                 { key: "st", head: "Trạng thái", cell: (l) => <StatusSelect lead={l} onChange={(v) => setStatus(l, v)} /> },
                 {
                   key: "h",
@@ -325,13 +394,7 @@ export default function LeadsPage() {
                         <span className={cn("mr-1.5 inline-block size-2 rounded-full align-middle", subjectDot(l.subject))} aria-hidden />
                         {[l.subject || "—", l.phone ? phoneFmt(l.phone) : "", l.parent ? `PH: ${l.parent}` : ""].filter(Boolean).join(" · ")}
                       </p>
-                      {l.follow_up_date || l.advisor ? (
-                        <p className="mt-0.5 text-xs text-muted">
-                          {l.follow_up_date ? `Hẹn ${vd(l.follow_up_date)}` : ""}
-                          {l.follow_up_date && l.advisor ? " · " : ""}
-                          {l.advisor ? `Tư vấn: ${l.advisor}` : ""}
-                        </p>
-                      ) : null}
+                      {l.follow_up_date ? <p className="mt-0.5 text-xs text-muted">Hẹn {vd(l.follow_up_date)}</p> : null}
                       {followUp(l) ? (
                         <div className="mt-1">
                           <FollowUpBadge l={l} />
@@ -342,6 +405,10 @@ export default function LeadsPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusSelect lead={l} onChange={(v) => setStatus(l, v)} className="h-10 w-full" />
+                    <div className="grid w-full grid-cols-2 gap-2">
+                      <SourceSelect lead={l} onChange={(v) => void mut.patch("leads", l.id, { source: v })} className="h-10 w-full" />
+                      <AdvisorSelect lead={l} options={advisorOpts(l.advisor)} onChange={(v) => void mut.patch("leads", l.id, { advisor: v })} className="h-10 w-full" />
+                    </div>
                     <ConvertButton l={l} />
                   </div>
                 </div>
@@ -361,6 +428,7 @@ export default function LeadsPage() {
                     setQ("")
                     setFilter("")
                     setCallback(false)
+                    setNoAdvisor(false)
                   }}
                 >
                   Xoá lọc
@@ -382,7 +450,7 @@ export default function LeadsPage() {
         initial={
           editing
             ? { ...editing }
-            : { name: "", phone: "", parent: "", subject: "Piano nhóm", advisor: "", status: "Chưa phản hồi", contact_date: today(), follow_up_date: "", note: "" }
+            : { name: "", phone: "", parent: "", subject: "Piano nhóm", source: "", advisor: "", status: "Chưa phản hồi", contact_date: today(), follow_up_date: "", note: "" }
         }
         fields={[
           { key: "name", label: "Tên học viên", required: true },
@@ -390,10 +458,11 @@ export default function LeadsPage() {
           { key: "parent", label: "Tên phụ huynh", half: true, placeholder: "Nếu có" },
           { key: "subject", label: "Môn quan tâm", type: "select", half: true, options: SUBJECTS.map((s) => ({ value: s, label: s })) },
           { key: "status", label: "Trạng thái", type: "select", half: true, options: LEAD_STATUSES.map((s) => ({ value: s, label: s })) },
-          { key: "advisor", label: "Người tư vấn, chốt", type: "select", allowEmpty: "Chưa chọn", options: peopleOptions(m, true, editing?.advisor), hint: "Nhân viên hoặc giáo viên" },
+          { key: "source", label: "Nguồn", type: "select", half: true, allowEmpty: "Chưa rõ", options: (editing?.source && !SOURCES.includes(editing.source) ? [...SOURCES, editing.source] : SOURCES).map((x) => ({ value: x, label: x })), hint: "Nền tảng, kênh biết đến trung tâm" },
+          { key: "advisor", label: "Người tư vấn, chốt", type: "select", half: true, allowEmpty: "Chưa chọn", options: peopleOptions(m, true, editing?.advisor), hint: "Nhân viên hoặc giáo viên" },
           { key: "contact_date", label: "Ngày liên hệ", type: "date", half: true },
           { key: "follow_up_date", label: "Hẹn gọi lại, học thử", type: "date", half: true },
-          { key: "note", label: "Ghi chú", type: "textarea", placeholder: "Nguồn, lý do chưa đăng ký…" },
+          { key: "note", label: "Ghi chú", type: "textarea", placeholder: "Lý do chưa đăng ký, đã học thử…" },
         ]}
         onSubmit={async (v: Values) => {
           const status = String(v.status || "Chưa phản hồi")
@@ -403,6 +472,7 @@ export default function LeadsPage() {
             phone: String(v.phone ?? ""),
             parent: String(v.parent ?? ""),
             subject: String(v.subject ?? ""),
+            source: String(v.source ?? ""),
             advisor: String(v.advisor ?? ""),
             status,
             contact_date: (v.contact_date as string) || null,

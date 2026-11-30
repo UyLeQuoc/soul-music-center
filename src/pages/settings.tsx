@@ -51,7 +51,7 @@ export default function SettingsPage() {
   const restore = async () => {
     if (!pending) return
     const d = pending.data
-    const keys: Record<string, string> = { attendance_sessions: "session_date,class_id", attendance_marks: "session_date,class_id,student_id" }
+    const keys: Record<string, string> = { attendance_sessions: "session_date,class_id", staff_rates: "staff_id", attendance_marks: "session_date,class_id,student_id" }
     try {
       await mut.saveSettings(d.settings, "")
       for (const [table, k] of IMPORT_ORDER) {

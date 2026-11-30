@@ -19,6 +19,8 @@ const SOURCES: [SoftTable, keyof ReturnType<typeof useM>["db"]][] = [
   ["staff", "staff"],
   ["extra_shifts", "extraShifts"],
   ["staff_shifts", "staffShifts"],
+  ["posts", "posts"],
+  ["expenses", "expenses"],
 ]
 
 export default function TrashPage() {

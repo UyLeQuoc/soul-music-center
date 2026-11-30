@@ -63,6 +63,7 @@ export interface Lead extends SoftRow {
   note: string
   converted: boolean
   converted_date: string | null
+  source: string
 }
 
 export interface Student extends SoftRow {
@@ -78,6 +79,16 @@ export interface Student extends SoftRow {
   code_manual: boolean
   reg_year: number | null
   lead_id: string | null
+  /** '' đang học · 'hold' bảo lưu · 'left' nghỉ hẳn */
+  status: "" | "hold" | "left"
+  status_date: string | null
+  hold_until: string | null
+  status_note: string
+  /** Lớp đang học lúc bảo lưu / nghỉ, để xếp lại khi quay lại */
+  held_class_ids: string[]
+  /** GV dạy học viên lúc bảo lưu / nghỉ, để đánh giá giữ chân */
+  left_teacher_ids: string[]
+  source: string
 }
 
 export interface ClassRow extends SoftRow {
@@ -150,6 +161,33 @@ export interface StaffShift extends SoftRow {
   note: string
 }
 
+export interface Post extends SoftRow {
+  post_date: string
+  platform: string
+  format: string
+  title: string
+  link: string
+  posted_by: string
+  views: number
+  interactions: number
+  contacts: number
+  cost: number
+}
+
+/** Chỉ quản trị viên đọc được (RLS). Nhân viên nạp ra mảng rỗng. */
+export interface Expense extends SoftRow {
+  expense_date: string
+  category: string
+  amount: number
+  note: string
+}
+
+/** Lương/giờ nhân viên, chỉ quản trị viên đọc được. */
+export interface StaffRate {
+  staff_id: string
+  hourly_rate: number
+}
+
 export interface AuditEntry {
   id: number
   at: string
@@ -176,6 +214,9 @@ export interface Db {
   extraShifts: ExtraShift[]
   staffShifts: StaffShift[]
   profiles: Profile[]
+  posts: Post[]
+  expenses: Expense[]
+  staffRates: StaffRate[]
 }
 
 export type SoftTable =
@@ -187,3 +228,5 @@ export type SoftTable =
   | "invoices"
   | "extra_shifts"
   | "staff_shifts"
+  | "posts"
+  | "expenses"

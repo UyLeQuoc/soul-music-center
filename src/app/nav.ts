@@ -5,6 +5,8 @@ import {
   GraduationCap,
   History,
   IdCard,
+  Landmark,
+  Megaphone,
   LayoutDashboard,
   Receipt,
   Settings,
@@ -38,8 +40,14 @@ export const NAV: NavGroup[] = [
     label: "Học viên",
     items: [
       { to: "/hoc-vien", label: "Học viên", icon: Users },
-      { to: "/tiem-nang", label: "Tiềm năng", icon: UserPlus },
       { to: "/hoc-phi", label: "Học phí", icon: Receipt },
+    ],
+  },
+  {
+    label: "Kinh doanh",
+    items: [
+      { to: "/tiem-nang", label: "Tiềm năng", icon: UserPlus },
+      { to: "/marketing", label: "Marketing", icon: Megaphone },
     ],
   },
   {
@@ -47,7 +55,13 @@ export const NAV: NavGroup[] = [
     items: [
       { to: "/giao-vien", label: "Giáo viên", icon: GraduationCap },
       { to: "/nhan-vien", label: "Nhân viên", icon: IdCard },
+    ],
+  },
+  {
+    label: "Báo cáo",
+    items: [
       { to: "/bao-cao", label: "Báo cáo", icon: ChartColumn },
+      { to: "/tai-chinh", label: "Tài chính", icon: Landmark, adminOnly: true },
     ],
   },
   {

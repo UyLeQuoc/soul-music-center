@@ -18,6 +18,7 @@ if (se) throw se
 
 const keyCols: Record<string, string> = {
   attendance_sessions: "session_date,class_id",
+  staff_rates: "staff_id",
   attendance_marks: "session_date,class_id,student_id",
 }
 for (const [table, field] of IMPORT_ORDER) {

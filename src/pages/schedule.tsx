@@ -309,16 +309,17 @@ function SubsCard({ onAdd }: { onAdd: () => void }) {
 }
 
 /* ---------- Form buổi học (editCls) ---------- */
-const studentOptions = (m: Model): Option[] =>
+/** Học viên chọn được cho lớp: đang học (bảo lưu / nghỉ thì ẩn), nhưng vẫn giữ người đã có trong lớp đang sửa. */
+const studentOptions = (m: Model, current?: ClassRow): Option[] =>
   m.students
-    .slice()
+    .filter((s) => !s.status || current?.student_ids.includes(s.id))
     .sort(byName)
     .map((s) => ({ value: s.id, label: s.name, hint: s.code || undefined }))
 
 function classFields(m: Model, current?: ClassRow) {
   const rooms = ROOMS.map((r) => ({ value: r, label: r }))
   if (current?.room && !ROOMS.includes(current.room)) rooms.push({ value: current.room, label: current.room })
-  const sOpts = studentOptions(m)
+  const sOpts = studentOptions(m, current)
   return [
     { key: "subject", label: "Môn học", type: "select" as const, required: true, options: SUBJECTS.map((s) => ({ value: s, label: s })), hint: "Môn có \"1/1\" là lớp 1 kèm 1 (1 học viên)." },
     ...[0, 1, 2, 3].map((i) => ({ key: `s${i}`, label: `Học viên ${i + 1}`, type: "search" as const, half: true, options: sOpts, allowEmpty: "— Trống —", placeholder: "— Trống —" })),

@@ -1,34 +1,32 @@
-/* Xuất Excel 8 sheet — chuyển từ tables()/exportX() của app cũ. SheetJS nạp lúc bấm để app nhẹ. */
-import { MARK_CODE, TEACHER_STATUS_LABEL } from "./constants"
+/* Xuất Excel theo tables()/exportX() của app v5. SheetJS nạp lúc bấm để app nhẹ.
+   Nhân viên (không phải quản trị viên) không có sheet lương, chi phí: "Chấm công GV", "Chi phí". */
+import { MARK_CODE, STUDENT_STATUS, TEACHER_STATUS_LABEL } from "./constants"
 import {
   classHours,
   className,
   classType,
   effectiveTeacherStatus,
   invoiceKind,
+  isHalfPay,
   lateDeduction,
   lateMinutes,
   live,
   rate,
   sessionTeacherId,
+  sourceOf,
+  staffShiftHours,
   studentNames,
   type Model,
 } from "./domain"
-import { DAYS, byName, timeToMin, today } from "./format"
+import { DAYS, byName, today } from "./format"
 
 type Cell = string | number
 type Sheet = [string, Cell[][]]
 
-const shiftHours = (from: string, to: string) => {
-  const f = timeToMin(from) ?? 0
-  const t = timeToMin(to) ?? 0
-  const h = (t - f) / 60
-  return h < 0 ? h + 24 : h
-}
 const r2 = (n: number) => Number(n.toFixed(2))
 const h = (head: string[]): Cell[][] => [head]
 
-export function buildSheets(m: Model): Sheet[] {
+export function buildSheets(m: Model, isAdmin: boolean): Sheet[] {
   const att: Cell[][] = [["Ngày", "Lớp", "Giáo viên", "GV", "Học viên", "Mã"]]
   const cc: Cell[][] = [["Ngày", "Giáo viên", "Lớp", "Loại", "Số giờ", "Đơn giá/giờ", "Thành tiền", "Phút trễ", "Trừ đi trễ", "Thực nhận"]]
   for (const k of m.attendanceKeys) {
@@ -44,30 +42,48 @@ export function buildSheets(m: Model): Sheet[] {
     }
     if (t && (e === "P" || e === "M")) {
       const ty = classType(c)
-      const h = classHours(c)
-      const rt = rate(t, ty)
+      const hrs = classHours(c)
+      const half = isHalfPay(m, d, cid)
+      // Buổi chỉ có HV nghỉ không phép: GV nhận 50% (quy tắc v5).
+      const rt = rate(t, ty) * (half ? 0.5 : 1)
       const lm = lateMinutes(m.session(d, cid), c)
       const dd = lateDeduction(m.settings, lm, t, ty)
-      cc.push([d, t.name, ln, (ty === "1" ? "1/1" : "Nhóm") + (e === "M" ? " (bù)" : ""), h, rt, h * rt, lm, dd, h * rt - dd])
+      const kind = (ty === "1" ? "1/1" : "Nhóm") + (e === "M" ? " (bù)" : "") + (half ? " (HV nghỉ KP · 50%)" : "")
+      cc.push([d, t.name, ln, kind, hrs, rt, hrs * rt, lm, dd, hrs * rt - dd])
     }
   }
   for (const x of live(m.db.extraShifts)) {
     const t = m.teacher(x.teacher_id)
     if (!t) continue
     const rt = rate(t, x.kind)
-    const h = Number(x.hours) || 0
-    cc.push([x.shift_date, t.name, x.note || "Ca khác", x.kind === "1" ? "1/1" : "Nhóm", h, rt, h * rt, 0, 0, h * rt])
+    const hrs = Number(x.hours) || 0
+    cc.push([x.shift_date, t.name, x.note || "Ca khác", x.kind === "1" ? "1/1" : "Nhóm", hrs, rt, hrs * rt, 0, 0, hrs * rt])
   }
 
   const staffById = new Map(m.db.staff.map((s) => [s.id, s]))
   const students = [...m.students].sort(byName)
   const classes = [...m.classes].sort((a, b) => (a.weekday + 6) % 7 - (b.weekday + 6) % 7 || a.start_time.localeCompare(b.start_time))
+  const expenses = live(m.db.expenses).slice().sort((a, b) => a.expense_date.localeCompare(b.expense_date))
+  const posts = live(m.db.posts).slice().sort((a, b) => a.post_date.localeCompare(b.post_date))
 
-  return [
+  const sheets: (Sheet | null)[] = [
     [
       "Học viên",
-      h(["Họ tên", "SĐT", "Môn", "Trình độ", "Số buổi/gói", "Học phí/gói", "Còn lại", "Mã HV", "Phụ huynh", "Năm ĐK"]).concat(
-        students.map((s) => [s.name, s.phone, s.subject, s.level, s.package_sessions, s.package_fee, m.remaining.get(s.id) ?? 0, s.code, s.parent, s.reg_year ?? ""]),
+      h(["Họ tên", "SĐT", "Môn", "Trình độ", "Số buổi/gói", "Học phí/gói", "Còn lại", "Mã HV", "Phụ huynh", "Năm ĐK", "Nguồn", "Trạng thái"]).concat(
+        students.map((s) => [
+          s.name,
+          s.phone,
+          s.subject,
+          s.level,
+          s.package_sessions,
+          s.package_fee,
+          m.remaining.get(s.id) ?? 0,
+          s.code,
+          s.parent,
+          s.reg_year ?? "",
+          sourceOf(m, s),
+          STUDENT_STATUS[s.status ?? ""] ?? "",
+        ]),
       ),
     ],
     ["Giáo viên", h(["Họ tên", "SĐT", "Lương/giờ 1/1", "Lương/giờ nhóm"]).concat(m.teachers.map((t) => [t.name, t.phone, t.rate_1on1, t.rate_group]))],
@@ -78,7 +94,14 @@ export function buildSheets(m: Model): Sheet[] {
       ),
     ],
     ["Điểm danh", att],
-    ["Chấm công GV", cc],
+    isAdmin ? ["Chi phí", h(["Ngày", "Khoản", "Số tiền", "Ghi chú"]).concat(expenses.map((x) => [x.expense_date, x.category, x.amount, x.note]))] : null,
+    [
+      "Bài đăng",
+      h(["Ngày", "Nền tảng", "Hình thức", "Nội dung", "Link", "Người đăng", "Lượt xem", "Tương tác", "Liên hệ", "Chi phí"]).concat(
+        posts.map((x) => [x.post_date, x.platform, x.format, x.title, x.link, x.posted_by, x.views, x.interactions, x.contacts, x.cost]),
+      ),
+    ],
+    isAdmin ? ["Chấm công GV", cc] : null,
     [
       "Chấm công NV",
       h(["Ngày", "Nhân viên", "Chức vụ", "Ca", "Vào", "Ra", "Số giờ", "Ghi chú"]).concat(
@@ -87,14 +110,14 @@ export function buildSheets(m: Model): Sheet[] {
           .sort((a, b) => a.shift_date.localeCompare(b.shift_date))
           .map((x) => {
             const s = staffById.get(x.staff_id)
-            return [x.shift_date, s?.name ?? "", s?.role ?? "", x.shift, x.start_time, x.end_time, r2(shiftHours(x.start_time, x.end_time)), x.note]
+            return [x.shift_date, s?.name ?? "", s?.role ?? "", x.shift, x.start_time, x.end_time, r2(staffShiftHours(x.start_time, x.end_time)), x.note]
           }),
       ),
     ],
     [
       "Tiềm năng",
-      h(["Ngày", "Tên", "SĐT", "Phụ huynh", "Môn", "Người tư vấn", "Trạng thái", "Hẹn", "Ghi chú"]).concat(
-        live(m.db.leads).map((l) => [l.contact_date ?? "", l.name, l.phone, l.parent, l.subject, l.advisor, l.status, l.follow_up_date ?? "", l.note]),
+      h(["Ngày", "Tên", "SĐT", "Phụ huynh", "Môn", "Nguồn", "Người tư vấn", "Trạng thái", "Hẹn", "Ghi chú"]).concat(
+        live(m.db.leads).map((l) => [l.contact_date ?? "", l.name, l.phone, l.parent, l.subject, l.source ?? "", l.advisor, l.status, l.follow_up_date ?? "", l.note]),
       ),
     ],
     [
@@ -124,12 +147,13 @@ export function buildSheets(m: Model): Sheet[] {
       ),
     ],
   ]
+  return sheets.filter((x): x is Sheet => !!x)
 }
 
-export async function exportExcel(m: Model) {
+export async function exportExcel(m: Model, isAdmin: boolean) {
   const XLSX = await import("xlsx")
   const wb = XLSX.utils.book_new()
-  for (const [name, rows] of buildSheets(m)) {
+  for (const [name, rows] of buildSheets(m, isAdmin)) {
     const ws = XLSX.utils.aoa_to_sheet(rows)
     // Độ rộng cột theo chữ dài nhất (tối đa 40 ký tự) để mở ra đọc được ngay.
     ws["!cols"] = rows[0].map((_, ci) => ({ wch: Math.min(40, Math.max(6, ...rows.map((r) => String(r[ci] ?? "").length + 2))) }))

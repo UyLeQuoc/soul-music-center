@@ -22,13 +22,18 @@ export const TABLES = {
   extraShifts: "extra_shifts",
   staffShifts: "staff_shifts",
   profiles: "profiles",
+  posts: "posts",
+  expenses: "expenses",
+  staffRates: "staff_rates",
 } as const
 type DbKey = keyof typeof TABLES
 type TableName = (typeof TABLES)[DbKey]
 const KEYS = Object.keys(TABLES) as DbKey[]
 
 export const rowKey = (table: string, r: Row): string =>
-  table === "attendance_sessions"
+  table === "staff_rates"
+    ? String(r.staff_id)
+    : table === "attendance_sessions"
     ? `${r.session_date}|${r.class_id}`
     : table === "attendance_marks"
       ? `${r.session_date}|${r.class_id}|${r.student_id}`
@@ -211,6 +216,13 @@ export function useMutations() {
       await qc.invalidateQueries({ queryKey: qk(table) })
     }
 
-    return { save, patch, trash, restore, purge, saveSettings, setMark, setMarks, setSession, bulkUpsert }
+    /** Lương/giờ nhân viên (chỉ quản trị viên). */
+    const setStaffRate = async (staffId: string, hourly_rate: number) => {
+      const r = { staff_id: staffId, hourly_rate }
+      upsertInCache(qc, "staff_rates", [r])
+      await run(qc, "staff_rates", supabase.from("staff_rates").upsert(r), "Đã lưu lương/giờ")
+    }
+
+    return { save, patch, trash, restore, purge, saveSettings, setMark, setMarks, setSession, bulkUpsert, setStaffRate }
   }, [qc])
 }

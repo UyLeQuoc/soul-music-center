@@ -2,7 +2,7 @@
    Buổi còn lại = số buổi từ sổ cũ − buổi đã học (Có mặt, Không phép, Học bù) + buổi của các phiếu đã thu. */
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
-import { MoreHorizontal, Pencil, Plus, Receipt, Trash2, Users } from "lucide-react"
+import { CalendarClock, ListChecks, MoreHorizontal, Pencil, Plus, Receipt, Trash2, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -17,7 +17,9 @@ import { FormDialog } from "@/components/form-dialog"
 import { useMakeRenew } from "@/components/fees/invoice-forms"
 import { Segmented } from "@/components/schedule/shared"
 import { StudentLink, useStudentPanel } from "@/components/student-panel"
-import { LEVELS, SUBJECTS } from "@/lib/constants"
+import { CourseReportDialog } from "@/components/students/course-report"
+import { StatusDialog, StudentStatusBadge } from "@/components/students/status"
+import { LEVELS, SOURCES, SUBJECTS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { genCode } from "@/lib/domain"
 import { DAYS_SHORT, byName, clean, matches, money, phoneFmt } from "@/lib/format"
@@ -25,7 +27,7 @@ import { useM } from "@/lib/model-context"
 import type { ClassRow, Student } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-function RowActions({ s, onEdit }: { s: Student; onEdit: () => void }) {
+function RowActions({ s, onEdit, onStatus, onReport }: { s: Student; onEdit: () => void; onStatus: () => void; onReport: () => void }) {
   const mut = useMutations()
   const makeRenew = useMakeRenew()
   const navigate = useNavigate()
@@ -36,9 +38,15 @@ function RowActions({ s, onEdit }: { s: Student; onEdit: () => void }) {
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuItem onSelect={onEdit}>
           <Pencil /> Sửa học viên
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onStatus}>
+          <CalendarClock /> Đổi trạng thái
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onReport}>
+          <ListChecks /> Thống kê buổi học
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={async () => {
@@ -66,6 +74,15 @@ const scheduleText = (cls: ClassRow[] | undefined) =>
     .map((c) => `${DAYS_SHORT[c.weekday]} ${c.start_time}`)
     .join(" · ")
 
+type StatusFilter = "active" | "low" | "hold" | "left" | "any"
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: "active", label: "Đang học" },
+  { value: "low", label: "Sắp hết buổi" },
+  { value: "hold", label: "Bảo lưu" },
+  { value: "left", label: "Nghỉ học" },
+  { value: "any", label: "Tất cả" },
+]
+
 function Remaining({ n }: { n: number }) {
   return <span className={cn("font-semibold tabular-nums", n <= 1 && "text-[var(--error-strong)]")}>{n}</span>
 }
@@ -78,7 +95,9 @@ export default function StudentsPage() {
   const [q, setQ] = useState("")
   const [subject, setSubject] = useState("")
   const [teacher, setTeacher] = useState("")
-  const [lowOnly, setLowOnly] = useState<"all" | "low">("all")
+  const [status, setStatus] = useState<StatusFilter>("active")
+  const [statusFor, setStatusFor] = useState<Student | null>(null)
+  const [reportFor, setReportFor] = useState<string | null>(null)
   const [editing, setEditing] = useState<Student | null>(null)
   const [open, setOpen] = useState(false)
 
@@ -110,28 +129,36 @@ export default function StudentsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sua, them, qParam])
 
-  const isLow = (s: Student) => (m.remaining.get(s.id) ?? 0) <= 1
+  const isLow = (s: Student) => !s.status && (m.remaining.get(s.id) ?? 0) <= 1
+  const statusOk = (s: Student) =>
+    status === "any" ? true : status === "active" ? !s.status : status === "low" ? isLow(s) : s.status === status
   const byTeacher = useMemo(() => {
     if (!teacher) return null
     return new Set(m.classes.filter((c) => c.teacher_id === teacher).flatMap((c) => c.student_ids))
   }, [m.classes, teacher])
-  const base = m.students.filter(
+  const filtered = m.students.filter(
     (s) => (!subject || s.subject === subject) && (!byTeacher || byTeacher.has(s.id)) && matches(q, s.name, s.code, s.phone, s.parent, s.subject),
   )
-  const lowCount = base.filter(isLow).length
-  const list = base.filter((s) => lowOnly === "all" || isLow(s)).sort(byName)
+  const statusCount: Record<StatusFilter, number> = {
+    active: filtered.filter((s) => !s.status).length,
+    low: filtered.filter(isLow).length,
+    hold: filtered.filter((s) => s.status === "hold").length,
+    left: filtered.filter((s) => s.status === "left").length,
+    any: filtered.length,
+  }
+  const list = filtered.filter(statusOk).sort(byName)
   const subjects = useMemo(() => SUBJECTS.filter((x) => m.students.some((s) => s.subject === x)), [m.students])
   const teachers = useMemo(() => m.teachers.filter((t) => m.classes.some((c) => c.teacher_id === t.id)).sort(byName), [m.teachers, m.classes])
-  const anyFilter = !!(subject || teacher || lowOnly === "low")
+  const anyFilter = !!(subject || teacher || status !== "active")
   const clearFilters = () => {
     setSubject("")
     setTeacher("")
-    setLowOnly("all")
+    setStatus("active")
   }
 
   const initial = editing
-    ? { ...editing, reg_year: editing.reg_year ?? "" }
-    : { name: "", phone: "", parent: "", subject: "Piano nhóm", reg_year: new Date().getFullYear(), level: "Basics", package_sessions: 8, package_fee: 0, opening_balance: 0, code: "" }
+    ? { ...editing, reg_year: editing.reg_year ?? "", source: editing.source ?? "" }
+    : { name: "", phone: "", parent: "", subject: "Piano nhóm", source: "", reg_year: new Date().getFullYear(), level: "Basics", package_sessions: 8, package_fee: 0, opening_balance: 0, code: "" }
 
   return (
     <div className="flex flex-col gap-4">
@@ -143,18 +170,37 @@ export default function StudentsPage() {
       </Toolbar>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <Segmented<"all" | "low">
-          value={lowOnly}
-          onChange={setLowOnly}
-          label="Lọc theo số buổi còn"
-          options={[
-            { value: "all", label: <>Tất cả <span className="text-foreground/70 tabular-nums">{base.length}</span></> },
-            { value: "low", label: <>Sắp hết buổi <span className="tabular-nums text-[var(--error-strong)]">{lowCount}</span></> },
-          ]}
-        />
+        <div className="hidden sm:block">
+          <Segmented<StatusFilter>
+            value={status}
+            onChange={setStatus}
+            label="Lọc học viên theo trạng thái"
+            options={STATUS_FILTERS.map((f) => ({
+              value: f.value,
+              label: (
+                <>
+                  {f.label} <span className={cn("tabular-nums", f.value === "low" && statusCount.low ? "text-[var(--error-strong)]" : "text-foreground/70")}>{statusCount[f.value]}</span>
+                </>
+              ),
+            }))}
+          />
+        </div>
+        <Select value={status} onValueChange={(v) => setStatus(v as StatusFilter)}>
+          <SelectTrigger className="w-fit sm:hidden" aria-label="Lọc học viên theo trạng thái">
+            <span className="text-muted">Trạng thái:</span>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STATUS_FILTERS.map((f) => (
+              <SelectItem key={f.value} value={f.value}>
+                {f.label} · {statusCount[f.value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Select value={subject || "__all"} onValueChange={(v) => setSubject(v === "__all" ? "" : v)}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Lọc theo môn">
+            <SelectTrigger className="w-full sm:w-40" aria-label="Lọc theo môn">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -167,7 +213,7 @@ export default function StudentsPage() {
             </SelectContent>
           </Select>
           <Select value={teacher || "__all"} onValueChange={(v) => setTeacher(v === "__all" ? "" : v)}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Lọc theo giáo viên">
+            <SelectTrigger className="w-full sm:w-40" aria-label="Lọc theo giáo viên">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -244,6 +290,12 @@ export default function StudentsPage() {
                     <Td className="w-full max-w-0 min-w-48">
                       <p className="truncate" title={[s.name, phoneFmt(s.phone), s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ")}>
                         <StudentLink id={s.id} name={s.name} className="inline" />
+                        {s.status ? (
+                          <>
+                            {" "}
+                            <StudentStatusBadge s={s} className="ml-1 align-middle" />
+                          </>
+                        ) : null}
                         {s.phone || s.parent ? (
                           <span className="text-xs text-muted">
                             {" · "}
@@ -265,7 +317,7 @@ export default function StudentsPage() {
                       <Remaining n={m.remaining.get(s.id) ?? 0} />
                     </Td>
                     <Td className="w-12 text-right" onClick={(e) => e.stopPropagation()}>
-                      <RowActions s={s} onEdit={() => openForm(s)} />
+                      <RowActions s={s} onEdit={() => openForm(s)} onStatus={() => setStatusFor(s)} onReport={() => setReportFor(s.id)} />
                     </Td>
                   </Tr>
                 ))}
@@ -277,7 +329,10 @@ export default function StudentsPage() {
               {list.map((s) => (
                 <li key={s.id} className="flex items-start gap-3 px-4 py-3">
                   <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => panel.open(s.id)}>
-                    <p className="truncate text-sm font-medium">{s.name}</p>
+                    <p className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm font-medium">{s.name}</span>
+                      <StudentStatusBadge s={s} />
+                    </p>
                     <p className="truncate text-xs text-muted">
                       {[s.code, s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ") || "—"}
                     </p>
@@ -288,7 +343,7 @@ export default function StudentsPage() {
                       </span>
                     </div>
                   </button>
-                  <RowActions s={s} onEdit={() => openForm(s)} />
+                  <RowActions s={s} onEdit={() => openForm(s)} onStatus={() => setStatusFor(s)} onReport={() => setReportFor(s.id)} />
                 </li>
               ))}
             </ul>
@@ -306,6 +361,7 @@ export default function StudentsPage() {
           { key: "phone", label: "Số điện thoại", type: "tel", half: true },
           { key: "parent", label: "Phụ huynh", half: true, hint: "Anh chị em cùng phụ huynh thì ghi giống nhau để gộp phiếu" },
           { key: "subject", label: "Môn học", type: "select", half: true, options: SUBJECTS.map((x) => ({ value: x, label: x })) },
+          { key: "source", label: "Nguồn học viên", type: "select", half: true, allowEmpty: "— Chưa rõ —", options: SOURCES.map((x) => ({ value: x, label: x })), hint: "Nền tảng hoặc kênh biết đến trung tâm" },
           { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })) },
           { key: "package_sessions", label: "Số buổi mỗi gói", type: "number", half: true },
           { key: "package_fee", label: "Học phí mỗi gói", type: "money", half: true },
@@ -335,6 +391,7 @@ export default function StudentsPage() {
             reg_year: Number(v.reg_year) || null,
             code,
             code_manual: editing?.code_manual ?? false,
+            source: String(v.source ?? ""),
           }
           // Như codeSave của app cũ: gõ mã mới thì giữ mã tay; xoá trống thì quay về tự tạo.
           if (code && code !== prev) base.code_manual = true
@@ -344,6 +401,8 @@ export default function StudentsPage() {
         }}
         submitLabel={editing ? "Lưu học viên" : "Thêm học viên"}
       />
+      <StatusDialog open={!!statusFor} onOpenChange={(v) => !v && setStatusFor(null)} student={statusFor ? (m.student(statusFor.id) ?? statusFor) : null} />
+      <CourseReportDialog open={!!reportFor} onOpenChange={(v) => !v && setReportFor(null)} studentId={reportFor} />
     </div>
   )
 }
