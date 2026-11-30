@@ -1,8 +1,8 @@
-/* Học viên — tra cứu gói học và số buổi còn lại; thêm, sửa, tạo phiếu báo.
+/* Học viên — tra cứu gói học và số buổi còn lại; đăng ký mới (luồng 3 bước), nhập nhanh hồ sơ, sửa, tạo phiếu báo.
    Buổi còn lại = số buổi từ sổ cũ − buổi đã học (Có mặt, Không phép, Học bù) + buổi của các phiếu đã thu. */
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
-import { CalendarClock, ListChecks, MoreHorizontal, Pencil, Plus, Receipt, Trash2, Users } from "lucide-react"
+import { CalendarClock, ListChecks, MoreHorizontal, Pencil, Plus, Receipt, Trash2, UserPlus, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -18,14 +18,17 @@ import { useMakeRenew } from "@/components/fees/invoice-forms"
 import { Segmented } from "@/components/schedule/shared"
 import { StudentLink, useStudentPanel } from "@/components/student-panel"
 import { CourseReportDialog } from "@/components/students/course-report"
+import { EnrollWizard } from "@/components/students/enroll-wizard"
 import { StatusDialog, StudentStatusBadge } from "@/components/students/status"
 import { LEVELS, SOURCES, SUBJECTS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { genCode } from "@/lib/domain"
-import { DAYS_SHORT, byName, clean, matches, money, phoneFmt } from "@/lib/format"
+import { DAYS_SHORT, byName, clean, matches, money, phoneFmt, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow, Student } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { PersonAvatar } from "@/components/person-avatar"
+import { PlatformIcon } from "@/components/platform-icon"
 
 function RowActions({ s, onEdit, onStatus, onReport }: { s: Student; onEdit: () => void; onStatus: () => void; onReport: () => void }) {
   const mut = useMutations()
@@ -66,12 +69,17 @@ function RowActions({ s, onEdit, onStatus, onReport }: { s: Student; onEdit: () 
 }
 
 const weekOrder = (d: number) => (d + 6) % 7
-/** "T2 17:30 · T4 17:30" theo lịch cố định của học viên. */
+/** "T2 17:30 · T4 17:30" theo lịch cố định; lịch học bù ghi "Bù 06/12 11:00" ở cuối. */
 const scheduleText = (cls: ClassRow[] | undefined) =>
   (cls ?? [])
     .slice()
-    .sort((a, b) => weekOrder(a.weekday) - weekOrder(b.weekday) || a.start_time.localeCompare(b.start_time))
-    .map((c) => `${DAYS_SHORT[c.weekday]} ${c.start_time}`)
+    .sort(
+      (a, b) =>
+        Number(a.is_makeup) - Number(b.is_makeup) ||
+        (a.is_makeup ? (a.makeup_date ?? "").localeCompare(b.makeup_date ?? "") : weekOrder(a.weekday) - weekOrder(b.weekday)) ||
+        a.start_time.localeCompare(b.start_time),
+    )
+    .map((c) => (c.is_makeup && c.makeup_date ? `Bù ${vdShort(c.makeup_date)} ${c.start_time}` : `${DAYS_SHORT[c.weekday]} ${c.start_time}`))
     .join(" · ")
 
 type StatusFilter = "active" | "low" | "hold" | "left" | "any"
@@ -100,13 +108,14 @@ export default function StudentsPage() {
   const [reportFor, setReportFor] = useState<string | null>(null)
   const [editing, setEditing] = useState<Student | null>(null)
   const [open, setOpen] = useState(false)
+  const [enrolling, setEnrolling] = useState(false)
 
   const openForm = (s: Student | null) => {
     setEditing(s)
     setOpen(true)
   }
 
-  /* Link từ Tìm nhanh / Hồ sơ học viên: ?sua=<id> mở form sửa, ?them=1 mở form thêm, ?q= điền sẵn ô tìm. */
+  /* Link từ Tìm nhanh / Hồ sơ học viên: ?sua=<id> mở form sửa, ?them=1 mở luồng Đăng ký học viên, ?q= điền sẵn ô tìm. */
   const sua = params.get("sua")
   const them = params.get("them")
   const qParam = params.get("q")
@@ -115,7 +124,7 @@ export default function StudentsPage() {
     if (sua) {
       const s = m.student(sua)
       if (s) openForm(s)
-    } else if (them) openForm(null)
+    } else if (them) setEnrolling(true)
     if (qParam !== null) setQ(qParam)
     setParams(
       (p) => {
@@ -164,9 +173,14 @@ export default function StudentsPage() {
     <div className="flex flex-col gap-4">
       <Toolbar>
         <SearchInput value={q} onChange={setQ} placeholder="Tìm tên, mã, SĐT, phụ huynh…" className="sm:w-80" />
-        <Button variant="default" className="sm:ml-auto" onClick={() => openForm(null)}>
-          <Plus /> Thêm học viên
-        </Button>
+        <div className="flex gap-2 sm:ml-auto">
+          <Button variant="ghost" onClick={() => openForm(null)} title="Chỉ nhập hồ sơ, không xếp lớp, không tạo phiếu (nhập dữ liệu cũ)">
+            <Plus /> Nhập nhanh
+          </Button>
+          <Button variant="default" className="flex-1 sm:flex-none" onClick={() => setEnrolling(true)}>
+            <UserPlus /> Đăng ký học viên
+          </Button>
+        </div>
       </Toolbar>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -258,8 +272,8 @@ export default function StudentsPage() {
                   Xoá tìm kiếm
                 </Button>
               ) : (
-                <Button variant="default" onClick={() => openForm(null)}>
-                  <Plus /> Thêm học viên
+                <Button variant="default" onClick={() => setEnrolling(true)}>
+                  <UserPlus /> Đăng ký học viên
                 </Button>
               )
             }
@@ -288,21 +302,18 @@ export default function StudentsPage() {
                 {list.map((s) => (
                   <Tr key={s.id} className="cursor-pointer" onClick={() => panel.open(s.id)}>
                     <Td className="w-full max-w-0 min-w-48">
-                      <p className="truncate" title={[s.name, phoneFmt(s.phone), s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ")}>
-                        <StudentLink id={s.id} name={s.name} className="inline" />
-                        {s.status ? (
-                          <>
-                            {" "}
-                            <StudentStatusBadge s={s} className="ml-1 align-middle" />
-                          </>
-                        ) : null}
-                        {s.phone || s.parent ? (
-                          <span className="text-xs text-muted">
-                            {" · "}
-                            {[phoneFmt(s.phone), s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ")}
-                          </span>
-                        ) : null}
-                      </p>
+                      <div className="flex min-w-0 items-center gap-3" title={[s.name, phoneFmt(s.phone), s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ")}>
+                        <PersonAvatar name={s.name} seed={s.id} size={32} />
+                        <div className="min-w-0">
+                          <p className="flex min-w-0 items-center gap-1.5">
+                            <StudentLink id={s.id} name={s.name} className="min-w-0" />
+                            {s.status ? <StudentStatusBadge s={s} className="shrink-0" /> : null}
+                          </p>
+                          {s.phone || s.parent ? (
+                            <p className="text-xs text-pretty text-muted">{[phoneFmt(s.phone), s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ")}</p>
+                          ) : null}
+                        </div>
+                      </div>
                     </Td>
                     <Td className="font-medium whitespace-nowrap tabular-nums">{s.code || <Empty />}</Td>
                     <Td className="whitespace-nowrap">
@@ -328,12 +339,13 @@ export default function StudentsPage() {
             <ul className="divide-y divide-border sm:hidden">
               {list.map((s) => (
                 <li key={s.id} className="flex items-start gap-3 px-4 py-3">
+                  <PersonAvatar name={s.name} seed={s.id} size={40} className="mt-0.5" />
                   <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={() => panel.open(s.id)}>
                     <p className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-sm font-medium">{s.name}</span>
                       <StudentStatusBadge s={s} />
                     </p>
-                    <p className="truncate text-xs text-muted">
+                    <p className="text-xs text-pretty text-muted">
                       {[s.code, s.parent ? `PH: ${s.parent}` : ""].filter(Boolean).join(" · ") || "—"}
                     </p>
                     <div className="mt-1.5 flex items-center gap-2 text-xs">
@@ -354,26 +366,28 @@ export default function StudentsPage() {
       <FormDialog
         open={open}
         onOpenChange={setOpen}
-        title={editing ? "Sửa học viên" : "Thêm học viên"}
+        title={editing ? "Sửa học viên" : "Nhập nhanh hồ sơ học viên"}
+        description={editing ? undefined : "Chỉ lưu hồ sơ (VD nhập học viên cũ). Học viên mới đăng ký thì dùng Đăng ký học viên để xếp lớp và tạo phiếu luôn."}
         initial={initial}
         fields={[
           { key: "name", label: "Họ tên", required: true },
           { key: "phone", label: "Số điện thoại", type: "tel", half: true },
           { key: "parent", label: "Phụ huynh", half: true, hint: "Anh chị em cùng phụ huynh thì ghi giống nhau để gộp phiếu" },
           { key: "subject", label: "Môn học", type: "select", half: true, options: SUBJECTS.map((x) => ({ value: x, label: x })) },
-          { key: "source", label: "Nguồn học viên", type: "select", half: true, allowEmpty: "— Chưa rõ —", options: SOURCES.map((x) => ({ value: x, label: x })), hint: "Nền tảng hoặc kênh biết đến trung tâm" },
-          { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })) },
+          { key: "source", label: "Nguồn học viên", type: "select", half: true, allowEmpty: "— Chưa rõ —", options: (editing?.source && !SOURCES.includes(editing.source) ? [...SOURCES, editing.source] : SOURCES).map((x) => ({ value: x, label: x, icon: <PlatformIcon name={x} /> })), hint: "Nền tảng hoặc kênh biết đến trung tâm" },
           { key: "package_sessions", label: "Số buổi mỗi gói", type: "number", half: true },
           { key: "package_fee", label: "Học phí mỗi gói", type: "money", half: true },
-          { key: "reg_year", label: "Năm đăng ký học", type: "number", half: true },
+          { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })), advanced: true },
+          { key: "reg_year", label: "Năm đăng ký học", type: "number", half: true, advanced: true },
           {
             key: "opening_balance",
             label: "Số buổi tồn từ sổ cũ",
             type: "number",
             half: true,
             hint: "App tự trừ theo điểm danh và cộng khi thu học phí",
+            advanced: true,
           },
-          { key: "code", label: "Mã học viên", hint: "Để trống thì tự tạo: chữ cái đầu tên - môn - năm" },
+          { key: "code", label: "Mã học viên", half: true, hint: "Để trống thì tự tạo: chữ cái đầu tên - môn - năm", advanced: true },
         ]}
         onSubmit={async (v) => {
           const prev = editing?.code ?? ""
@@ -403,6 +417,7 @@ export default function StudentsPage() {
       />
       <StatusDialog open={!!statusFor} onOpenChange={(v) => !v && setStatusFor(null)} student={statusFor ? (m.student(statusFor.id) ?? statusFor) : null} />
       <CourseReportDialog open={!!reportFor} onOpenChange={(v) => !v && setReportFor(null)} studentId={reportFor} />
+      <EnrollWizard open={enrolling} onOpenChange={setEnrolling} />
     </div>
   )
 }

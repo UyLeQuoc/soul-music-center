@@ -1,5 +1,5 @@
 /* Nhập file sao lưu JSON của app HTML cũ vào Supabase (ghi đè theo id, chạy lại nhiều lần không trùng).
-   Chạy: node --env-file=.env.local scripts/import-legacy.ts [đường-dẫn.json]
+   Chạy: node --env-file=.env.local scripts/import-legacy.ts [đường-dẫn.json] [mã-chi-nhánh, mặc định cn1]
    Cần SUPABASE_URL + SUPABASE_SECRET_KEY trong .env.local (không commit). */
 import { readFileSync } from "node:fs"
 import { createClient } from "@supabase/supabase-js"
@@ -10,15 +10,17 @@ const key = process.env.SUPABASE_SECRET_KEY
 if (!url || !key) throw new Error("Thiếu SUPABASE_URL / SUPABASE_SECRET_KEY trong .env.local")
 
 const file = process.argv[2] ?? "legacy/SOUL-1.json"
+const branch = process.argv[3] ?? "cn1"
 const data = fromLegacy(JSON.parse(readFileSync(file, "utf8")))
 const db = createClient(url, key, { auth: { persistSession: false } })
 
-const { error: se } = await db.from("settings").update(data.settings).eq("id", 1)
+const { error: se } = await db.from("settings").update(data.settings).eq("branch_id", branch)
 if (se) throw se
 
 const keyCols: Record<string, string> = {
   attendance_sessions: "session_date,class_id",
   staff_rates: "staff_id",
+  payee_accounts: "person_type,person_id",
   attendance_marks: "session_date,class_id,student_id",
 }
 for (const [table, field] of IMPORT_ORDER) {
@@ -27,7 +29,8 @@ for (const [table, field] of IMPORT_ORDER) {
     console.log(`${table}: 0`)
     continue
   }
-  const { error } = await db.from(table).upsert(rows as object[], { onConflict: keyCols[table] ?? "id" })
+  const withBranch = (rows as object[]).map((r) => ({ ...r, branch_id: branch }))
+  const { error } = await db.from(table).upsert(withBranch, { onConflict: keyCols[table] ?? "id" })
   if (error) throw new Error(`${table}: ${error.message}`)
   console.log(`${table}: ${rows.length}`)
 }

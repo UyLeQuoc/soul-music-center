@@ -2,10 +2,11 @@
 import { useState } from "react"
 import { RotateCcw, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge, Card, CardHeader, EmptyState } from "@/components/common"
+import { Badge, Card, CardHeader, EmptyState, SearchInput } from "@/components/common"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ConfirmDialog } from "@/components/form-dialog"
 import { useMutations } from "@/lib/data"
-import { vd } from "@/lib/format"
+import { matches, vd } from "@/lib/format"
 import { TABLE_LABEL, rowLabel } from "@/lib/labels"
 import { useM } from "@/lib/model-context"
 import type { SoftTable } from "@/lib/types"
@@ -21,12 +22,16 @@ const SOURCES: [SoftTable, keyof ReturnType<typeof useM>["db"]][] = [
   ["staff_shifts", "staffShifts"],
   ["posts", "posts"],
   ["expenses", "expenses"],
+  ["marketing_events", "marketingEvents"],
+  ["commissions", "commissions"],
 ]
 
 export default function TrashPage() {
   const m = useM()
   const mut = useMutations()
   const [purge, setPurge] = useState<{ table: SoftTable; id: string; label: string } | null>(null)
+  const [kind, setKind] = useState("all")
+  const [search, setSearch] = useState("")
   const who = (id?: string | null) => {
     const p = m.db.profiles.find((x) => x.id === id)
     return p ? p.full_name || p.email : "—"
@@ -36,18 +41,37 @@ export default function TrashPage() {
       .filter((r) => r.deleted_at)
       .map((r) => ({ table, id: String(r.id), label: rowLabel(m, table, r), at: String(r.deleted_at), by: r.deleted_by as string | null })),
   ).sort((a, b) => b.at.localeCompare(a.at))
+  const shown = items.filter((x) => (kind === "all" || x.table === kind) && matches(search, x.label, TABLE_LABEL[x.table]))
 
   return (
     <Card>
-      <CardHeader title="Thùng rác" description="Những gì đã xoá nằm ở đây cho tới khi quản trị viên xoá hẳn. Khôi phục là dòng trở lại đúng chỗ cũ." />
+      <CardHeader icon={Trash2} title="Thùng rác" description="Những gì đã xoá nằm ở đây cho tới khi quản trị viên xoá hẳn. Khôi phục là dòng trở lại đúng chỗ cũ." />
       {items.length ? (
+        <div className="flex flex-col gap-2 px-4 pt-3 sm:flex-row sm:px-5">
+          <SearchInput value={search} onChange={setSearch} placeholder="Tìm trong thùng rác…" className="sm:w-72" />
+          <Select value={kind} onValueChange={setKind}>
+            <SelectTrigger className="w-full sm:w-52" aria-label="Lọc theo loại">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Mọi loại ({items.length})</SelectItem>
+              {SOURCES.filter(([t]) => items.some((x) => x.table === t)).map(([t]) => (
+                <SelectItem key={t} value={t}>
+                  {TABLE_LABEL[t]} ({items.filter((x) => x.table === t).length})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      {shown.length ? (
         <ul className="mt-3 divide-y divide-border border-t border-border">
-          {items.map((x) => (
+          {shown.map((x) => (
             <li key={`${x.table}-${x.id}`} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
               <div className="min-w-0 flex-1">
                 <p className="flex min-w-0 items-center gap-2">
                   <Badge>{TABLE_LABEL[x.table]}</Badge>
-                  <span className="truncate text-sm font-medium">{x.label || "—"}</span>
+                  <span className="text-sm font-medium text-pretty break-words">{x.label || "—"}</span>
                 </p>
                 <p className="mt-1 text-xs text-muted">
                   Xoá ngày {vd(x.at.slice(0, 10))} lúc {x.at.slice(11, 16)} · bởi {who(x.by)}
@@ -65,7 +89,11 @@ export default function TrashPage() {
           ))}
         </ul>
       ) : (
-        <EmptyState icon={Trash2} title="Thùng rác trống" description="Khi ai đó xoá học viên, buổi học, phiếu học phí… mục đó sẽ nằm ở đây." />
+        <EmptyState
+          icon={Trash2}
+          title={items.length ? "Không có mục nào khớp bộ lọc" : "Thùng rác trống"}
+          description={items.length ? undefined : "Khi ai đó xoá học viên, buổi học, phiếu học phí… mục đó sẽ nằm ở đây."}
+        />
       )}
       {purge ? (
         <ConfirmDialog

@@ -20,7 +20,7 @@ export const live = <T extends { deleted_at?: string | null }>(a: T[]) => a.filt
 export const classType = (c: { subject: string }) => (/1\/1/.test(c.subject) ? "1" : "g")
 export const capacity = (c: ClassRow) => (classType(c) === "1" ? 1 : MAX_GROUP)
 export const isFull = (c: ClassRow) => c.is_full || capacity(c) - c.student_ids.length <= 0
-export const freeSlots = (c: ClassRow) => (isFull(c) ? 0 : Math.max(0, capacity(c) - c.student_ids.length))
+export const freeSlots = (c: ClassRow) => (c.is_makeup || isFull(c) ? 0 : Math.max(0, capacity(c) - c.student_ids.length))
 export const classHours = (c: ClassRow) => {
   const f = timeToMin(c.start_time) ?? 0
   const t = timeToMin(c.end_time) ?? 0
@@ -56,7 +56,9 @@ export interface Model {
 export function buildModel(db: Db): Model {
   const students = live(db.students)
   const teachers = live(db.teachers)
-  const classes = live(db.classes)
+  const doneMakeups = finishedMakeups(db)
+  // Lịch học bù đã học xong rời khỏi lịch (như mkDone của v8-1) nhưng vẫn tra được qua m.cls() để tính lương.
+  const classes = live(db.classes).filter((c) => !doneMakeups.has(c.id))
   const sMap = new Map(db.students.map((s) => [s.id, s]))
   const tMap = new Map(db.teachers.map((t) => [t.id, t]))
   const cMap = new Map(db.classes.map((c) => [c.id, c]))
@@ -101,6 +103,45 @@ export function buildModel(db: Db): Model {
     classesByStudent,
   }
 }
+
+/** Lịch học bù đã xong: mọi học viên có mặt / học bù vào một ngày trước hôm nay. */
+function finishedMakeups(db: Db) {
+  const t = new Date()
+  const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`
+  const done = new Set<string>()
+  const makeups = db.classes.filter((c) => c.is_makeup && !c.deleted_at && c.student_ids.length)
+  if (!makeups.length) return done
+  const byKey = new Map<string, Map<string, string>>()
+  for (const x of db.marks) {
+    if (x.session_date >= today) continue
+    const k = `${x.session_date}|${x.class_id}`
+    const mm = byKey.get(k) ?? new Map()
+    mm.set(x.student_id, x.status)
+    byKey.set(k, mm)
+  }
+  const liveStudents = new Set(db.students.filter((s) => !s.deleted_at).map((s) => s.id))
+  for (const c of makeups) {
+    const ss = c.student_ids.filter((s) => liveStudents.has(s))
+    if (!ss.length) continue
+    for (const [k, mm] of byKey) {
+      if (!k.endsWith(`|${c.id}`)) continue
+      if (ss.every((s) => mm.get(s) === "P" || mm.get(s) === "B")) {
+        done.add(c.id)
+        break
+      }
+    }
+  }
+  return done
+}
+
+/** Buổi học có diễn ra ngày `date` không: lịch bù chỉ đúng ngày bù, lịch chính theo thứ. */
+export const onDay = (c: ClassRow, date: string) =>
+  c.is_makeup && c.makeup_date ? c.makeup_date === date : c.weekday === new Date(`${date}T00:00:00`).getDay()
+/** Các buổi của một ngày, theo giờ. */
+export const classesOn = (m: Model, date: string) =>
+  m.classes.filter((c) => onDay(c, date)).sort((a, b) => a.start_time.localeCompare(b.start_time) || a.subject.localeCompare(b.subject))
+/** Lịch cố định (không tính lịch học bù). */
+export const regularClasses = (m: Model) => m.classes.filter((c) => !c.is_makeup)
 
 export const studentNames = (m: Model, c: ClassRow) =>
   c.student_ids.map((i) => m.student(i)?.name).filter(Boolean).join(" - ")
@@ -431,7 +472,7 @@ export function rangeStats(m: Model, a: string, b: string) {
   return {
     held,
     teacherAbsent,
-    scheduled: m.classes.length,
+    scheduled: m.classes.filter((x) => !x.is_makeup).length,
     marks: c,
     presentStudents: present.size,
     absentStudents: absent.size,
@@ -531,15 +572,71 @@ export const staffShiftHours = (from: string, to: string) => {
 }
 
 /** Lương nhân viên trong kỳ = giờ làm × lương/giờ (lương/giờ chỉ quản trị viên đọc được). */
+export interface CommissionDetail {
+  date: string
+  staff: string
+  student: string
+  kind: string
+  amount: number
+  pct: number
+  value: number
+}
+/**
+ * Lương nhân viên trong kỳ (v8-1) = giờ làm × lương/giờ
+ *   + hoa hồng tự động (% học phí các phiếu ĐÃ THU do NV đó tư vấn/chốt, % riêng cho Đăng ký mới / Gia hạn)
+ *   + hoa hồng / thưởng nhập tay. Lương/giờ, % chỉ quản trị viên đọc được.
+ */
 export function staffPay(m: Model, a: string, b: string) {
   const hours = new Map<string, number>()
   for (const x of live(m.db.staffShifts)) if (inRange(x.shift_date, a, b)) hours.set(x.staff_id, (hours.get(x.staff_id) ?? 0) + staffShiftHours(x.start_time, x.end_time))
-  const rateOf = new Map(m.db.staffRates.map((r) => [r.staff_id, Number(r.hourly_rate) || 0]))
-  return live(m.db.staff).map((s) => {
+  const rateOf = new Map(m.db.staffRates.map((r) => [r.staff_id, r]))
+  const staff = live(m.db.staff)
+  const auto = new Map<string, { value: number; count: number }>()
+  const details: CommissionDetail[] = []
+  for (const i of live(m.db.invoices)) {
+    if (!i.paid || !inRange(i.paid_date, a, b) || !i.advisor) continue
+    const s = staff.find((x) => x.name === i.advisor)
+    if (!s) continue
+    const r = rateOf.get(s.id)
+    const pct = Number(i.kind === "new" ? r?.commission_new_pct : r?.commission_renew_pct) || 0
+    if (!pct) continue
+    const value = Math.round(((Number(i.amount) || 0) * pct) / 100)
+    const o = auto.get(s.id) ?? { value: 0, count: 0 }
+    o.value += value
+    o.count++
+    auto.set(s.id, o)
+    details.push({ date: i.paid_date as string, staff: s.name, student: m.student(i.student_id)?.name ?? "", kind: invoiceKind(i), amount: Number(i.amount) || 0, pct, value })
+  }
+  const manual = new Map<string, number>()
+  for (const x of live(m.db.commissions)) if (inRange(x.commission_date, a, b)) manual.set(x.staff_id, (manual.get(x.staff_id) ?? 0) + (Number(x.amount) || 0))
+  const rows = staff.map((s) => {
     const h = hours.get(s.id) ?? 0
-    const r = rateOf.get(s.id) ?? 0
-    return { s, hours: h, rate: r, pay: h * r }
+    const r = Number(rateOf.get(s.id)?.hourly_rate) || 0
+    const wage = h * r
+    const autoC = auto.get(s.id)?.value ?? 0
+    const manualC = manual.get(s.id) ?? 0
+    return {
+      s,
+      hours: h,
+      rate: r,
+      /** lương theo giờ (giữ tên `pay` cho chỗ cũ đang dùng) */
+      pay: wage,
+      wage,
+      autoCommission: autoC,
+      autoCount: auto.get(s.id)?.count ?? 0,
+      manualCommission: manualC,
+      commission: autoC + manualC,
+      total: wage + autoC + manualC,
+    }
   })
+  return Object.assign(rows, { details: details.sort((x, y) => y.date.localeCompare(x.date)) })
+}
+
+/** Chi phí marketing trong kỳ = chi phí bài đăng + chi phí sự kiện / hoạt động. */
+export function marketingCost(m: Model, a: string, b: string) {
+  const posts = live(m.db.posts).filter((x) => inRange(x.post_date, a, b)).reduce((x, p) => x + (Number(p.cost) || 0), 0)
+  const events = live(m.db.marketingEvents).filter((x) => inRange(x.event_date, a, b)).reduce((x, e) => x + (Number(e.cost) || 0), 0)
+  return { posts, events, total: posts + events }
 }
 
 /** Tài chính trong kỳ: doanh thu (phiếu đã thu), chi phí (GV, NV, chi phí khác, chi phí bài đăng), lợi nhuận. */
@@ -550,20 +647,30 @@ export function financeReport(m: Model, a: string, b: string) {
   const teacherDeduct = payRows.reduce((x, r) => x + r.deduct, 0)
   const teacherPay = teacherGross - teacherDeduct
   const staffRows = staffPay(m, a, b)
-  const staffTotal = staffRows.reduce((x, r) => x + r.pay, 0)
+  const staffTotal = staffRows.reduce((x, r) => x + r.wage, 0)
+  const commissionTotal = staffRows.reduce((x, r) => x + r.commission, 0)
   const expenses = live(m.db.expenses).filter((x) => inRange(x.expense_date, a, b)).sort((x, y) => y.expense_date.localeCompare(x.expense_date))
   const byCat = new Map<string, number>()
   for (const x of expenses) byCat.set(x.category, (byCat.get(x.category) ?? 0) + (Number(x.amount) || 0))
-  const postCost = live(m.db.posts).filter((x) => inRange(x.post_date, a, b)).reduce((x, p) => x + (Number(p.cost) || 0), 0)
+  const mk = marketingCost(m, a, b)
+  const postCost = mk.total
   const other = expenses.reduce((x, e) => x + (Number(e.amount) || 0), 0) + postCost
-  const cost = teacherPay + staffTotal + other
+  const cost = teacherPay + staffTotal + commissionTotal + other
+  const paidInvoices = live(m.db.invoices).filter((i) => i.paid && inRange(i.paid_date, a, b))
+  const revenueNew = paidInvoices.filter((i) => i.kind === "new").reduce((x, i) => x + (Number(i.amount) || 0), 0)
   const lines: [string, number][] = [
     ["Lương giáo viên", teacherPay],
-    ["Lương nhân viên", staffTotal],
+    ["Lương nhân viên (theo giờ)", staffTotal],
+    ["Hoa hồng nhân viên", commissionTotal],
     ...[...byCat.entries()].filter(([, v]) => v),
-    ...(postCost ? ([["Marketing (chi phí bài đăng / quảng cáo)", postCost]] as [string, number][]) : []),
+    ...(postCost ? ([["Marketing (bài đăng / quảng cáo / sự kiện)", postCost]] as [string, number][]) : []),
   ]
-  return { revenue, payRows, late, teacherGross, teacherDeduct, teacherPay, staffRows, staffTotal, expenses, postCost, other, cost, profit: revenue - cost, lines }
+  return {
+    revenue, revenueNew, revenueRenew: revenue - revenueNew, paidInvoices, byCat,
+    payRows, late, teacherGross, teacherDeduct, teacherPay,
+    staffRows, staffTotal, commissionTotal, commissionDetails: staffRows.details,
+    expenses, postCost, marketing: mk, other, cost, profit: revenue - cost, lines,
+  }
 }
 
 /* ---------- Bảo lưu / nghỉ học ---------- */
@@ -641,6 +748,11 @@ export function marketingReport(m: Model, a: string, b: string) {
     o.views += Number(p.views) || 0
     o.inter += Number(p.interactions) || 0
     o.cost += Number(p.cost) || 0
+  }
+  for (const e of live(m.db.marketingEvents).filter((x) => inRange(x.event_date, a, b))) {
+    const o = g("Sự kiện")
+    o.posts++
+    o.cost += Number(e.cost) || 0
   }
   for (const l of newLeads) g(l.source).leads++
   for (const l of won) g(l.source).won++

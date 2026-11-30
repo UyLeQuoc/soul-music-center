@@ -1,10 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource/inter/400.css";
-@import "@fontsource/inter/500.css";
-@import "@fontsource/inter/600.css";
-@import "@fontsource/inter/700.css";
+/* Font: Be Vietnam Pro — thiết kế cho tiếng Việt (dấu chồng rõ, chữ to ở cùng cỡ). Đổi font: 4 dòng này + --app-font. */
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
 
 /* Token theo skill ui-ux (references/tokens.css), map thêm tên của shadcn ở cuối khối @theme.
    ĐỔI THƯƠNG HIỆU: màu nhấn ở HAI chỗ (:root và .force-dark), font ở MỘT dòng (--app-font).
@@ -14,33 +15,39 @@
 .force-light {
   color-scheme: light;
 
-  /* Bộ mặt: Dark Sidebar (P13) — sidebar-dark · classic · Flat · Inter. Sắc: Tinted (P17) */
+  /* Bộ mặt: Dark Sidebar (P13) — sidebar-dark · classic · Flat · Be Vietnam Pro. Sắc: Tinted (P17). Brand: SOUL đỏ đậm + vàng kim */
   /* ===== FONT ===== */
-  --app-font: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --app-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   /* ================ */
 
-  /* ===== MÀU NHẤN, CHỖ 1 TRONG 2: NỀN SÁNG — ô-liu (taste-skill, palette olive-on-bone cho studio) ===== */
-  --primary: #38450f;
-  --primary-hover: #4d5d1a;
+  /* ===== MÀU NHẤN, CHỖ 1 TRONG 2: NỀN SÁNG — đỏ đậm thương hiệu SOUL (lụa đỏ trên logo) ===== */
+  --primary: #9b1111;
+  --primary-hover: #b01e1e;
   --primary-foreground: #ffffff;
-  --primary-light: rgb(56 69 15 / 0.08);
-  --ring-focus: rgb(56 69 15 / 0.14);
+  --primary-light: rgb(155 17 17 / 0.07);
+  --ring-focus: rgb(155 17 17 / 0.14);
+  /* Vàng kim thương hiệu: chỉ để trang trí / trên nền tối, không dùng cho chữ trên nền trắng (tương phản thấp). */
+  --gold: #c9a24c;
+  --gold-light: #e8cf8f;
   /* ========================================================================== */
 
-  --background: #f4f4f6;
+  /* Xám ấm đi cùng đỏ / vàng kim */
+  --background: #efeae5;
   --surface: #ffffff;
-  --foreground: #2c2c2c;
-  --muted: #707070;
-  --border: #f7f7f8;
-  --border-strong: #eaeaea;
+  --foreground: #2a2523;
+  --muted: #6b645f;
+  --border: #ece5de;
+  --border-strong: #ddd4cb;
+  /* Nền tiêu đề cột bảng và dải phụ trong card: ấm, tách khỏi thân trắng */
+  --table-head: #f8f4ef;
   --tab-rail: color-mix(in srgb, var(--foreground) 10%, transparent);
 
   --surface-overlay: #ffffff;
   --elevation-popover: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   --elevation-modal: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-  --elevation-card: 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 2px 8px -2px rgb(0 0 0 / 0.06);
+  --elevation-card: 0 1px 2px 0 rgb(60 30 20 / 0.05), 0 4px 14px -6px rgb(60 30 20 / 0.10);
 
-  --item-hover: #f4f4f6;
+  --item-hover: #f3eee9;
   --chart-fill: var(--primary);
 
   /* ===== SẮC: Tinted (P17) — một môn học một sắc, CHỈ cho chấm / icon, không cho chữ ===== */
@@ -51,13 +58,13 @@
   --cat-6: #4f46e5; /* Ukulele */
   /* ======================================================================================== */
 
-  --secondary: #e7e8ec;
-  --secondary-hover: #dbdce2;
+  --secondary: #ece7e3;
+  --secondary-hover: #e1dbd6;
   --tab-selected: color-mix(in srgb, var(--foreground) 8%, transparent);
-  --background-hover: #e7e7ea;
-  --surface-hover: #f8f8fa;
-  --button-hover-surface: #f1f1f3;
-  --button-hover-page: #e4e4e7;
+  --background-hover: #e6dfd8;
+  --surface-hover: #fbf8f5;
+  --button-hover-surface: #f5f0eb;
+  --button-hover-page: #e5ddd5;
   --button-hover: var(--button-hover-page);
   --shadow-segment-track: inset 0 0 0 1px rgb(0 0 0 / 0.05), inset 0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-segment-thumb: 0 0 0 1px rgb(0 0 0 / 0.04), 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 6px -2px rgb(0 0 0 / 0.08);
@@ -87,30 +94,31 @@
   color-scheme: dark;
 
   /* ===== MÀU NHẤN, CHỖ 2 TRONG 2: NỀN TỐI ===== */
-  --primary: #bccb75;
-  --primary-hover: #a5b55c;
-  --primary-foreground: #05060f;
-  --primary-light: rgb(188 203 117 / 0.14);
-  --ring-focus: rgb(188 203 117 / 0.16);
+  /* Sidebar: đen ánh nâu như nền logo, mục đang chọn vàng kim */
+  --primary: #e2c27d;
+  --primary-hover: #cfae66;
+  --primary-foreground: #140d0d;
+  --primary-light: rgb(226 194 125 / 0.13);
+  --ring-focus: rgb(226 194 125 / 0.16);
   /* ============================================ */
 
-  --background: #05060f;
-  --surface: #0f111a;
-  --surface-overlay: #171a26;
-  --foreground: #e9edf5;
-  --muted: #8b93a7;
-  --border: rgba(160, 180, 220, 0.12);
-  --border-strong: rgba(160, 180, 220, 0.16);
+  --background: #090606;
+  --surface: #110b0b;
+  --surface-overlay: #1b1313;
+  --foreground: #f3ece4;
+  --muted: #a8968e;
+  --border: rgba(232, 207, 143, 0.10);
+  --border-strong: rgba(232, 207, 143, 0.15);
   --elevation-popover: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
   --elevation-modal: 0 20px 25px -5px rgb(0 0 0 / 0.6), 0 8px 10px -6px rgb(0 0 0 / 0.6);
   --item-hover: rgb(255 255 255 / 0.05);
   --secondary: rgb(255 255 255 / 0.08);
   --secondary-hover: rgb(255 255 255 / 0.13);
-  --background-hover: #171a26;
-  --surface-hover: #141722;
+  --background-hover: #1b1313;
+  --surface-hover: #160f0f;
   --button-hover-surface: rgb(255 255 255 / 0.08);
   --button-hover-page: rgb(255 255 255 / 0.08);
-  --border-focus: rgba(188, 203, 117, 0.5);
+  --border-focus: rgba(226, 194, 125, 0.5);
   --danger: #ff637e;
   --neutral-bg: rgb(113 113 123 / 0.15);
   --neutral: #9f9fa9;
@@ -118,18 +126,31 @@
 
 @theme inline {
   --font-sans: var(--app-font);
+
+  /* Chữ to hơn cho dễ đọc (người dùng ngồi quầy cả ngày, xem trên điện thoại): xs 13 · sm 15 · base 17 */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.15rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.4rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.55rem;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.65rem;
   --font-heading: var(--app-font);
 
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-light: var(--primary-light);
+  --color-gold: var(--gold);
+  --color-gold-light: var(--gold-light);
 
   --color-background: var(--background);
   --color-background-hover: var(--background-hover);
   --color-surface: var(--surface);
   --color-surface-hover: var(--surface-hover);
   --color-surface-overlay: var(--surface-overlay);
+  --color-table-head: var(--table-head);
   --color-item-hover: var(--item-hover);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
@@ -220,3 +241,13 @@ body {
   #print-area { position: absolute; inset: 0 auto auto 0; width: 100%; }
   .no-print { display: none !important; }
 }
+
+/* Skeleton lấp lánh (thay cho nhấp nháy) — tắt khi người dùng chọn giảm chuyển động */
+@keyframes soul-shimmer { 100% { transform: translateX(100%); } }
+.skeleton-shimmer { position: relative; overflow: hidden; }
+.skeleton-shimmer::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  animation: soul-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .skeleton-shimmer::after { animation: none; } }

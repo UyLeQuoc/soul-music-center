@@ -1,11 +1,14 @@
-/* Cài đặt (quản trị viên): thông tin in trên phiếu, QR chuyển khoản, quy tắc GV đi trễ, sao lưu / khôi phục. */
+/* Cài đặt (quản trị viên): lối vào Lịch sử thay đổi + Thùng rác, thông tin in trên phiếu, QR chuyển khoản,
+   quy tắc GV đi trễ, tự cập nhật lượt xem Marketing, sao lưu / khôi phục. */
 import { useRef, useState, type ReactNode } from "react"
-import { Download, Upload } from "lucide-react"
+import { Link } from "react-router"
+import { ChevronRight, Clock, DatabaseBackup, Download, History, Printer, QrCode, Trash2, Upload, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Card, CardHeader } from "@/components/common"
 import { ConfirmDialog, FieldControl, type Field } from "@/components/form-dialog"
+import { IntegrationsCard, saveIntegrations } from "@/components/marketing/integrations-card"
 import { useMutations } from "@/lib/data"
 import { live, peopleOptions, qrUrl } from "@/lib/domain"
 import { clean, today } from "@/lib/format"
@@ -14,10 +17,10 @@ import { useM } from "@/lib/model-context"
 import { errorText } from "@/lib/supabase"
 import type { Settings } from "@/lib/types"
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Section({ title, description, children, icon }: { title: string; description?: string; children: ReactNode; icon?: LucideIcon }) {
   return (
     <Card>
-      <CardHeader title={title} description={description} />
+      <CardHeader icon={icon} title={title} description={description} />
       <div className="grid grid-cols-1 gap-x-3 gap-y-4 p-4 sm:grid-cols-2 sm:p-5">{children}</div>
     </Card>
   )
@@ -51,13 +54,15 @@ export default function SettingsPage() {
   const restore = async () => {
     if (!pending) return
     const d = pending.data
-    const keys: Record<string, string> = { attendance_sessions: "session_date,class_id", staff_rates: "staff_id", attendance_marks: "session_date,class_id,student_id" }
+    const keys: Record<string, string> = { attendance_sessions: "session_date,class_id", staff_rates: "staff_id", payee_accounts: "person_type,person_id", attendance_marks: "session_date,class_id,student_id" }
     try {
       await mut.saveSettings(d.settings, "")
       for (const [table, k] of IMPORT_ORDER) {
         const rows = d[k] as unknown as Record<string, unknown>[]
         if (rows.length) await mut.bulkUpsert(table, rows, keys[table])
       }
+      // Khoá lấy lượt xem dùng chung mọi chi nhánh: chỉ ghi khi file có.
+      if (d.integrations?.youtube_api_key || d.integrations?.stats_url) await saveIntegrations(d.integrations)
       toast.success("Đã khôi phục dữ liệu từ file")
     } catch (e) {
       toast.error(errorText(e))
@@ -66,13 +71,32 @@ export default function SettingsPage() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-4">
-      <Section title="Thông tin in trên phiếu" description="Hiện trên phiếu báo học phí và biên lai.">
+      {/* Trang quản trị ít dùng: không nằm ở thanh bên, mở từ đây. */}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {[
+          { to: "/lich-su", icon: History, title: "Lịch sử thay đổi", desc: "Ai thêm, sửa, xoá gì và lúc nào" },
+          { to: "/thung-rac", icon: Trash2, title: "Thùng rác", desc: "Khôi phục mục đã xoá" },
+        ].map((x) => (
+          <Link key={x.to} to={x.to} className="group flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-card transition-colors hover:bg-item-hover">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold/20 text-[#6b4e0f]">
+              <x.icon className="size-[18px]" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{x.title}</span>
+              <span className="block truncate text-xs text-muted">{x.desc}</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </Link>
+        ))}
+      </div>
+
+      <Section icon={Printer} title="Thông tin in trên phiếu" description="Hiện trên phiếu báo học phí và biên lai.">
         {field({ key: "center_name", label: "Tên trung tâm" }, true)}
         {field({ key: "address", label: "Địa chỉ" }, true)}
         {field({ key: "default_maker", label: "Người lập phiếu mặc định", type: "select", allowEmpty: "Người đang đăng nhập", options: peopleOptions(m, false, v.default_maker), hint: "Để trống thì lấy tên người đang đăng nhập." }, true)}
       </Section>
 
-      <Section title="QR chuyển khoản" description="Mã QR VietQR trên phiếu báo tự điền số tiền và nội dung chuyển khoản.">
+      <Section icon={QrCode} title="QR chuyển khoản" description="Mã QR VietQR trên phiếu báo tự điền số tiền và nội dung chuyển khoản.">
         {field({ key: "bank_code", label: "Mã ngân hàng", placeholder: "MB, VCB, TCB…" })}
         {field({ key: "bank_account", label: "Số tài khoản" })}
         {field({ key: "bank_holder", label: "Tên chủ tài khoản", hint: "Viết hoa không dấu như trên thẻ." }, true)}
@@ -84,7 +108,7 @@ export default function SettingsPage() {
         ) : null}
       </Section>
 
-      <Section title="Giáo viên đi trễ" description="Trễ quá số phút miễn trừ thì trừ = phút trễ × lương giờ ÷ 60 × hệ số.">
+      <Section icon={Clock} title="Giáo viên đi trễ" description="Trễ quá số phút miễn trừ thì trừ = phút trễ × lương giờ ÷ 60 × hệ số.">
         {field({ key: "late_grace_min", label: "Miễn trừ nếu trễ không quá (phút)", type: "number" })}
         {field({ key: "late_penalty_pct", label: "Hệ số trừ (%)", type: "number", hint: "100% = trừ đúng phần lương của số phút trễ." })}
       </Section>
@@ -101,7 +125,7 @@ export default function SettingsPage() {
           onClick={async () => {
             setBusy(true)
             try {
-              const { id: _id, updated_at: _u, ...rest } = v
+              const { branch_id: _b, updated_at: _u, ...rest } = v
               await mut.saveSettings({
                 ...rest,
                 center_name: clean(rest.center_name),
@@ -121,8 +145,10 @@ export default function SettingsPage() {
         </Button>
       </div>
 
+      <IntegrationsCard />
+
       <Card>
-        <CardHeader
+        <CardHeader icon={DatabaseBackup}
           title="Sao lưu và khôi phục"
           description="Dữ liệu nằm trên database online, máy nào đăng nhập cũng thấy. Có thể tải thêm một file sao lưu cất riêng; file này mở được bằng app HTML cũ."
         />

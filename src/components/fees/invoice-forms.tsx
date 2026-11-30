@@ -1,6 +1,6 @@
-/* Phiếu học phí: tạo phiếu gia hạn nhanh (mkInv), form phiếu (editInv), form thu tiền (payInv).
+/* Phiếu học phí: tạo phiếu gia hạn nhanh (mkInv), báo hàng loạt (useBulkRenew), form phiếu (editInv), form thu tiền (payInv).
    Dùng chung cho trang Học phí và trang Học viên. */
-import { useCallback, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { Banknote, CalendarDays, Landmark, Wallet } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -9,16 +9,51 @@ import { FormDialog } from "@/components/form-dialog"
 import { displayName, useAuth } from "@/lib/auth"
 import { PAY_METHODS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
-import { calcAmount, peopleOptions } from "@/lib/domain"
+import { calcAmount, live, peopleOptions } from "@/lib/domain"
 import { byName, money, today } from "@/lib/format"
 import { useM } from "@/lib/model-context"
-import type { Invoice } from "@/lib/types"
+import type { Invoice, Student } from "@/lib/types"
 
 /** Người đang dùng app, rơi về người lập phiếu mặc định trong Cài đặt, rồi "Quản lý". */
 export function useCurrentMaker() {
   const { profile } = useAuth()
   const m = useM()
   return displayName(profile) || m.settings.default_maker || "Quản lý"
+}
+
+/** Phiếu "Gia hạn" theo gói của học viên (như nút "Tạo phiếu báo" của app cũ): đúng số buổi, học phí gói, người lập = người đang dùng. */
+function renewRow(s: Student, maker: string) {
+  const fee = Number(s.package_fee) || 0
+  return {
+    student_id: s.id,
+    issue_date: today(),
+    kind: "renew",
+    sessions: Number(s.package_sessions) || 8,
+    base_fee: fee,
+    discount_pct: 0,
+    deduction: 0,
+    amount: fee,
+    paid: false,
+    paid_date: null,
+    method: "",
+    collector: "",
+    maker,
+    advisor: "",
+    note: "",
+    meta: {},
+  } as Record<string, unknown>
+}
+
+/** Học viên cần báo học phí: đang học, còn 1 buổi trở xuống. */
+export function useLowStudents() {
+  const m = useM()
+  return useMemo(
+    () =>
+      m.students
+        .filter((s) => !s.status && (m.remaining.get(s.id) ?? 0) <= 1)
+        .sort((a, b) => (m.remaining.get(a.id) ?? 0) - (m.remaining.get(b.id) ?? 0) || byName(a, b)),
+    [m],
+  )
 }
 
 /** Tạo phiếu "Gia hạn" theo gói của học viên (như nút "Tạo phiếu báo" của app cũ). */
@@ -30,32 +65,35 @@ export function useMakeRenew() {
     async (studentId: string) => {
       const s = m.student(studentId)
       if (!s) return null
-      const fee = Number(s.package_fee) || 0
-      return mut.save(
-        "invoices",
-        {
-          student_id: s.id,
-          issue_date: today(),
-          kind: "renew",
-          sessions: Number(s.package_sessions) || 8,
-          base_fee: fee,
-          discount_pct: 0,
-          deduction: 0,
-          amount: fee,
-          paid: false,
-          paid_date: null,
-          method: "",
-          collector: "",
-          maker,
-          advisor: "",
-          note: "",
-          meta: {},
-        } as Record<string, unknown>,
-        `Đã tạo phiếu báo cho ${s.name}`,
-      )
+      return mut.save("invoices", renewRow(s, maker), `Đã tạo phiếu báo cho ${s.name}`)
     },
     [m, mut, maker],
   )
+}
+
+/**
+ * Báo học phí hàng loạt: mọi học viên sắp hết buổi mà chưa có phiếu chờ thu, mỗi người một phiếu "Gia hạn"
+ * theo đúng quy tắc của useMakeRenew. run() trả về id các phiếu vừa tạo (để gửi lần lượt).
+ */
+export function useBulkRenew() {
+  const m = useM()
+  const mut = useMutations()
+  const maker = useCurrentMaker()
+  const low = useLowStudents()
+  const candidates = useMemo(() => {
+    const owing = new Set(live(m.db.invoices).filter((i) => !i.paid).map((i) => i.student_id))
+    return low.filter((s) => !owing.has(s.id))
+  }, [low, m.db.invoices])
+  const run = useCallback(async () => {
+    const ids: string[] = []
+    for (const s of candidates) {
+      const inv = await mut.save("invoices", renewRow(s, maker))
+      ids.push(String(inv.id))
+    }
+    if (ids.length) toast.success(`Đã tạo ${ids.length} phiếu báo`)
+    return ids
+  }, [candidates, mut, maker])
+  return { candidates, run }
 }
 
 export function InvoiceFormDialog({ open, onOpenChange, invoice, onCreated }: {
@@ -91,11 +129,11 @@ export function InvoiceFormDialog({ open, onOpenChange, invoice, onCreated }: {
         { key: "issue_date", label: "Ngày lập", type: "date", half: true, required: true },
         { key: "sessions", label: "Số buổi", type: "number", half: true, hint: "Để 0 thì lấy theo gói của học viên" },
         { key: "base_fee", label: "Học phí gói", type: "money", half: true, hint: "Để 0 thì lấy theo gói của học viên" },
-        { key: "discount_pct", label: "Giảm giá (%)", type: "number", half: true },
-        { key: "deduction", label: "Giảm trừ", type: "money", half: true },
-        { key: "note", label: "Ghi chú" },
-        { key: "maker", label: "Người lập phiếu", type: "select", half: true, options: peopleOptions(m, false, String(initial.maker ?? maker)) },
-        { key: "advisor", label: "Người tư vấn, chốt", type: "select", half: true, allowEmpty: "Không có", options: peopleOptions(m, true, String(initial.advisor ?? "")) },
+        { key: "discount_pct", label: "Giảm giá (%)", type: "number", half: true, advanced: true },
+        { key: "deduction", label: "Giảm trừ", type: "money", half: true, advanced: true },
+        { key: "note", label: "Ghi chú", advanced: true },
+        { key: "maker", label: "Người lập phiếu", type: "select", half: true, options: peopleOptions(m, false, String(initial.maker ?? maker)), advanced: true },
+        { key: "advisor", label: "Người tư vấn, chốt", type: "select", half: true, allowEmpty: "Không có", options: peopleOptions(m, true, String(initial.advisor ?? "")), advanced: true },
       ]}
       onSubmit={async (v) => {
         const s = m.student(String(v.student_id))
@@ -141,8 +179,8 @@ export function PayFormDialog({ open, onOpenChange, invoice, onPaid }: { open: b
       initial={{ paid_date: today(), method: PAY_METHODS[0], collector }}
       fields={[
         { key: "paid_date", label: "Ngày thu", type: "date", required: true },
-        { key: "method", label: "Hình thức", type: "select", half: true, options: PAY_METHODS.map((x) => ({ value: x, label: x })) },
-        { key: "collector", label: "Người thu", type: "select", half: true, options: peopleOptions(m, false, collector) },
+        { key: "method", label: "Hình thức", type: "select", options: PAY_METHODS.map((x) => ({ value: x, label: x })) },
+        { key: "collector", label: "Người thu", type: "select", options: peopleOptions(m, false, collector), hint: `Mặc định: ${collector}`, advanced: true },
       ]}
       onSubmit={async (v) => {
         if (!invoice) return

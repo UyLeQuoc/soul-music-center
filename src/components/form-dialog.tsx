@@ -1,7 +1,7 @@
 /* Form nhập liệu chung (thay cho hàm form() của app cũ): khai báo trường, nhận giá trị, gọi onSubmit.
    Ô nhập để trơn không icon trái. Trường bắt buộc có dấu * đỏ (khoá #15). */
 import { useEffect, useState, type ReactNode } from "react"
-import { Check, ChevronsUpDown } from "lucide-react"
+import { Check, ChevronDown, ChevronsUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -19,12 +19,14 @@ export interface Option {
   value: string
   label: string
   hint?: string
+  /** Icon trước nhãn (logo nền tảng…) */
+  icon?: ReactNode
 }
 
 export type Field = {
   key: string
   label: string
-  type?: "text" | "tel" | "email" | "number" | "money" | "date" | "time" | "select" | "search" | "textarea" | "switch" | "password"
+  type?: "text" | "tel" | "email" | "number" | "money" | "date" | "time" | "select" | "search" | "textarea" | "switch" | "password" | "multi"
   options?: Option[]
   required?: boolean
   hint?: ReactNode
@@ -35,6 +37,8 @@ export type Field = {
   hidden?: (v: Values) => boolean
   /** Chọn "trống" được (select) */
   allowEmpty?: string
+  /** Trường ít dùng: nằm trong khu "Thêm chi tiết" (đóng sẵn, tự mở khi có lỗi). */
+  advanced?: boolean
 }
 export type Values = Record<string, unknown>
 
@@ -81,6 +85,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Chọn�
             ) : null}
             {options.map((o) => (
               <CommandItem key={o.value} value={`${o.label} ${o.hint ?? ""} ${o.value}`} onSelect={() => { onChange(o.value); setOpen(false) }}>
+                {o.icon}
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
                 {o.hint ? <span className="shrink-0 text-xs text-muted">{o.hint}</span> : null}
                 {o.value === value ? <Check className="size-4 shrink-0" /> : null}
@@ -121,6 +126,7 @@ export function FieldControl({ f, value, set, id }: { f: Field; value: unknown; 
             {f.allowEmpty !== undefined ? <SelectItem value="__empty">{f.allowEmpty}</SelectItem> : null}
             {(f.options ?? []).map((o) => (
               <SelectItem key={o.value} value={o.value}>
+                {o.icon}
                 {o.label}
               </SelectItem>
             ))}
@@ -139,6 +145,30 @@ export function FieldControl({ f, value, set, id }: { f: Field; value: unknown; 
       return <Input id={id} type="number" inputMode="numeric" value={value === null || value === undefined ? "" : String(value)} onChange={(e) => set(e.target.value === "" ? "" : Number(e.target.value))} placeholder={f.placeholder} className="tabular-nums" />
     case "textarea":
       return <Textarea id={id} value={String(value ?? "")} onChange={(e) => set(e.target.value)} placeholder={f.placeholder} />
+    case "multi": {
+      const cur = Array.isArray(value) ? (value as string[]) : []
+      return (
+        <div id={id} className="flex flex-wrap gap-2" role="group">
+          {(f.options ?? []).map((o) => {
+            const on = cur.includes(o.value)
+            return (
+              <button
+                key={o.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => set(on ? cur.filter((x) => x !== o.value) : [...cur, o.value])}
+                className={cn(
+                  "h-9 cursor-pointer rounded-lg border px-3 text-sm transition-colors",
+                  on ? "border-primary/40 bg-primary-light font-medium text-primary" : "border-border-strong bg-surface text-foreground/80 hover:bg-button-hover",
+                )}
+              >
+                {o.label}
+              </button>
+            )
+          })}
+        </div>
+      )
+    }
     case "switch":
       return (
         <div className="flex h-10 items-center">
@@ -176,11 +206,13 @@ export function FormDialog({ open, onOpenChange, title, description, fields, ini
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [more, setMore] = useState(false)
   useEffect(() => {
     if (open) {
       setV(initial)
       setErrors({})
       setFormError("")
+      setMore(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -191,10 +223,13 @@ export function FormDialog({ open, onOpenChange, title, description, fields, ini
     for (const f of fields) {
       if (f.hidden?.(v)) continue
       const x = v[f.key]
-      if (f.required && (x === "" || x === null || x === undefined)) errs[f.key] = `Chưa nhập ${f.label.toLowerCase()}`
+      if (f.required && (x === "" || x === null || x === undefined || (Array.isArray(x) && !x.length))) errs[f.key] = `Chưa chọn ${f.label.toLowerCase()}`
     }
     setErrors(errs)
-    if (Object.keys(errs).length) return
+    if (Object.keys(errs).length) {
+      if (fields.some((f) => f.advanced && errs[f.key])) setMore(true)
+      return
+    }
     const out: Values = { ...v }
     for (const f of fields) {
       if (["text", "tel", "email", "textarea", undefined].includes(f.type) && typeof out[f.key] === "string") out[f.key] = clean(out[f.key])
@@ -212,16 +247,7 @@ export function FormDialog({ open, onOpenChange, title, description, fields, ini
     }
   }
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-lg", wide && "sm:max-w-2xl")}>
-        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" noValidate>
-          <DialogHeader className="border-b border-border px-5 pt-5 pb-4">
-            <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
-            {description ? <DialogDescription>{description}</DialogDescription> : null}
-          </DialogHeader>
-          <div className="grid min-h-0 grid-cols-1 gap-x-3 gap-y-4 overflow-y-auto px-5 py-4 sm:grid-cols-2">
-            {fields.map((f) => {
+  const renderField = (f: Field) => {
               if (f.hidden?.(v)) return null
               const id = `f-${f.key}`
               return (
@@ -238,7 +264,32 @@ export function FormDialog({ open, onOpenChange, title, description, fields, ini
                   ) : null}
                 </div>
               )
-            })}
+              }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className={cn("flex max-h-[92dvh] flex-col gap-0 p-0 sm:max-w-lg", wide && "sm:max-w-2xl")}>
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" noValidate>
+          <DialogHeader className="border-b border-border px-5 pt-5 pb-4">
+            <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
+            {description ? <DialogDescription>{description}</DialogDescription> : null}
+          </DialogHeader>
+          <div className="grid min-h-0 grid-cols-1 gap-x-3 gap-y-4 overflow-y-auto px-5 py-4 sm:grid-cols-2">
+            {fields.filter((f) => !f.advanced).map((f) => renderField(f))}
+            {fields.some((f) => f.advanced && !f.hidden?.(v)) ? (
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => setMore(!more)}
+                  aria-expanded={more}
+                  className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-1 text-sm font-medium text-primary hover:underline"
+                >
+                  <ChevronDown className={cn("size-4 transition-transform duration-200", !more && "-rotate-90")} aria-hidden />
+                  {more ? "Ẩn chi tiết" : `Thêm chi tiết (${fields.filter((f) => f.advanced && !f.hidden?.(v)).length})`}
+                </button>
+              </div>
+            ) : null}
+            {more ? fields.filter((f) => f.advanced).map((f) => renderField(f)) : null}
             {formError ? <p className="rounded-lg border border-[var(--error-border)] bg-[var(--error-bg)] px-3 py-2 text-sm text-[var(--error-strong)] sm:col-span-2">{formError}</p> : null}
           </div>
           <DialogFooter className="m-0 border-t border-border px-5 py-4">

@@ -1,6 +1,7 @@
 import { lazy } from "react"
 import { Route, Routes } from "react-router"
 import { AuthProvider, useAuth } from "@/lib/auth"
+import { BranchProvider } from "@/lib/branch"
 import { ModelProvider } from "@/lib/model-context"
 import { LoginPage } from "./login"
 import { Shell } from "./shell"
@@ -12,6 +13,7 @@ const HistoryPage = lazy(() => import("@/pages/history"))
 const LeadsPage = lazy(() => import("@/pages/leads"))
 const MarketingPage = lazy(() => import("@/pages/marketing"))
 const FinancePage = lazy(() => import("@/pages/finance"))
+const BranchesPage = lazy(() => import("@/pages/branches"))
 const OverviewPage = lazy(() => import("@/pages/overview"))
 const ReportsPage = lazy(() => import("@/pages/reports"))
 const SchedulePage = lazy(() => import("@/pages/schedule"))
@@ -26,6 +28,7 @@ function Gate() {
   if (loading) return <div className="min-h-dvh bg-background" aria-busy="true" />
   if (!session || !profile) return <LoginPage />
   return (
+    <BranchProvider>
     <ModelProvider>
       <Routes>
         <Route element={<Shell />}>
@@ -41,6 +44,7 @@ function Gate() {
           <Route path="nhan-vien" element={<StaffPage />} />
           <Route path="bao-cao" element={<ReportsPage />} />
           <Route path="tai-khoan" element={<AccountsPage />} />
+          <Route path="chi-nhanh" element={<BranchesPage />} />
           <Route path="lich-su" element={<HistoryPage />} />
           <Route path="thung-rac" element={<TrashPage />} />
           <Route path="cai-dat" element={<SettingsPage />} />
@@ -48,6 +52,7 @@ function Gate() {
         </Route>
       </Routes>
     </ModelProvider>
+    </BranchProvider>
   )
 }
 

@@ -1,26 +1,30 @@
 /* Báo cáo theo kỳ (vRep + vOv + vTeaEval của app v5): số liệu kỳ, xếp hạng chốt HV, đánh giá giáo viên,
    GV đi trễ, dạy thay. Lương GV và chi phí nằm ở Tài chính (chỉ quản trị viên); bảng điểm danh tháng ở Điểm danh. */
 import { useState } from "react"
-import { CalendarCheck, CircleAlert, Clock, Download, HandCoins, CirclePause, Receipt, TrendingUp, UserCheck, UserX } from "lucide-react"
+import { CalendarCheck, CircleAlert, CirclePause, Clock, Download, HandCoins, Receipt, Repeat, Star, TrendingUp, Trophy, UserCheck, UserX } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge, Card, CardHeader, StatCard } from "@/components/common"
+import { AnimatedNumber, Badge, Card, CardHeader, StatCard } from "@/components/common"
 import { PeriodBar, usePeriod } from "@/components/period-bar"
 import { DataTable } from "@/components/reports/data-table"
 import { TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { useAuth } from "@/lib/auth"
 import { className, closerRankingRange, effectiveTeacherStatus, payReport, rangeStats, subList, teacherEval } from "@/lib/domain"
 import { exportExcel } from "@/lib/export-excel"
-import { DAYS_SHORT, money, parseDate, vd, vdShort } from "@/lib/format"
+import { ClearFilters, FilterSelect, useUrlFilters } from "@/components/filter-bar"
+import { DAYS_SHORT, byName, money, parseDate, vd, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
+import { PersonAvatar } from "@/components/person-avatar"
 
-type Range = { a: string; b: string; label: string }
+type Range = { a: string; b: string; label: string
+  /** Lọc theo giáo viên (id), rỗng = tất cả */
+  gv?: string
+}
 
 function Stats({ a, b, label }: Range) {
   const m = useM()
   const st = rangeStats(m, a, b)
   const { late } = payReport(m, a, b)
   const lateSum = late.reduce((x, y) => x + y.deduct, 0)
-  const big = (s: string) => <span className="text-xl sm:text-2xl">{s}</span>
   return (
     <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5" aria-label={`Số liệu ${label}`}>
       <StatCard
@@ -60,7 +64,11 @@ function Stats({ a, b, label }: Range) {
       />
       <StatCard
         label="Doanh thu"
-        value={big(money(st.sum(st.paid)))}
+        value={
+          <span className="text-xl sm:text-2xl">
+            <AnimatedNumber value={st.sum(st.paid)} money />
+          </span>
+        }
         sub={`${label} · Mới ${money(st.sum(st.paidNew))} · Gia hạn ${money(st.sum(st.paidRenew))}`}
         tone="success"
         icon={TrendingUp}
@@ -74,9 +82,11 @@ function Stats({ a, b, label }: Range) {
 function Ranking({ a, b, label }: Range) {
   const m = useM()
   const rows = closerRankingRange(m, a, b)
+  /** Tên → id nhân viên / giáo viên, để avatar trùng với các trang khác */
+  const idOf = new Map<string, string>([...m.teachers, ...m.db.staff].map((p) => [p.name, p.id]))
   return (
     <Card>
-      <CardHeader title={`Xếp hạng chốt học viên — ${label}`} description="Nhân viên và giáo viên, tính từ Tiềm năng “Thành công” và phiếu “Đăng ký mới” có người tư vấn." />
+      <CardHeader icon={Trophy} title={`Xếp hạng chốt học viên — ${label}`} description="Nhân viên và giáo viên, tính từ Tiềm năng “Thành công” và phiếu “Đăng ký mới” có người tư vấn." />
       <DataTable
         className="mt-3"
         rows={rows}
@@ -88,10 +98,11 @@ function Ranking({ a, b, label }: Range) {
             key: "n",
             head: "Tên",
             cell: (r, i) => (
-              <span className="font-medium">
+              <span className="flex items-center gap-2.5 font-medium">
+                <PersonAvatar name={r.name} seed={idOf.get(r.name) ?? r.name} size={28} />
                 {r.name}
                 {i === 0 && r.inPeriod > 0 ? (
-                  <Badge tone="primary" className="ml-2">
+                  <Badge className="ml-2 bg-gold/20 text-[#6b4e0f]">
                     Dẫn đầu
                   </Badge>
                 ) : null}
@@ -105,6 +116,7 @@ function Ranking({ a, b, label }: Range) {
         mobile={(r, i) => (
           <div className="flex items-center gap-3">
             <span className="w-5 shrink-0 text-sm text-muted tabular-nums">{i + 1}</span>
+            <PersonAvatar name={r.name} seed={idOf.get(r.name) ?? r.name} size={32} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{r.name}</p>
               <p className="text-xs text-muted">
@@ -122,17 +134,17 @@ function Ranking({ a, b, label }: Range) {
 const pct = (v: number | null) => (v == null ? <span className="text-muted">—</span> : `${v}%`)
 const retentionTone = (v: number | null) => (v == null ? undefined : v >= 80 ? "success" : v < 60 ? "danger" : "warning")
 
-function TeacherEval({ a, b, label }: Range) {
+function TeacherEval({ a, b, label, gv }: Range) {
   const m = useM()
   const { payRows } = payReport(m, a, b)
-  const rows = teacherEval(m, a, b, payRows)
+  const rows = teacherEval(m, a, b, payRows).filter((r) => !gv || r.t.id === gv)
   const retention = (v: number | null) => {
     const tone = retentionTone(v)
     return tone ? <Badge tone={tone}>{v}%</Badge> : <span className="text-muted">—</span>
   }
   return (
     <Card>
-      <CardHeader
+      <CardHeader icon={Star}
         title={`Đánh giá giáo viên — ${label}`}
         description="Giữ chân = (đang học + bảo lưu) ÷ tổng học viên từng học với GV. Các cột còn lại tính trong kỳ."
       />
@@ -142,7 +154,7 @@ function TeacherEval({ a, b, label }: Range) {
         rowKey={(r) => r.t.id}
         empty="Chưa có giáo viên."
         cols={[
-          { key: "t", head: "Giáo viên", cell: (r) => <span className="font-medium whitespace-nowrap">{r.t.name}</span> },
+          { key: "t", head: "Giáo viên", cell: (r) => <span className="flex items-center gap-2.5 font-medium whitespace-nowrap"><PersonAvatar name={r.t.name} seed={r.t.id} size={28} />{r.t.name}</span> },
           { key: "ac", head: "Đang học", cell: (r) => r.active, align: "right" },
           { key: "ho", head: "Bảo lưu", cell: (r) => r.hold, align: "right" },
           { key: "lf", head: "Nghỉ hẳn", cell: (r) => (r.left ? <span className="text-[var(--error-strong)]">{r.left}</span> : 0), align: "right" },
@@ -156,6 +168,7 @@ function TeacherEval({ a, b, label }: Range) {
         ]}
         mobile={(r) => (
           <div className="flex items-start gap-3">
+            <PersonAvatar name={r.t.name} seed={r.t.id} size={36} className="mt-0.5" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{r.t.name}</p>
               <p className="text-xs text-muted tabular-nums">
@@ -175,12 +188,13 @@ function TeacherEval({ a, b, label }: Range) {
   )
 }
 
-function LateList({ a, b, label }: Range) {
+function LateList({ a, b, label, gv }: Range) {
   const m = useM()
-  const { late } = payReport(m, a, b)
+  const gvName = gv ? m.teacher(gv)?.name : ""
+  const late = payReport(m, a, b).late.filter((r) => !gvName || r.teacher === gvName)
   return (
     <Card>
-      <CardHeader
+      <CardHeader icon={Clock}
         title={`Giáo viên đi trễ — ${label}`}
         description={`Trễ quá ${m.settings.late_grace_min} phút thì trừ = phút trễ × lương/giờ ÷ 60 × ${m.settings.late_penalty_pct}%. Nhập “Giờ GV đến” ở Điểm danh.`}
       />
@@ -217,10 +231,10 @@ function LateList({ a, b, label }: Range) {
   )
 }
 
-function Subs({ a, b, label }: Range) {
+function Subs({ a, b, label, gv }: Range) {
   const m = useM()
   const rows = subList(m)
-    .filter((x) => x.date >= a && x.date <= b)
+    .filter((x) => x.date >= a && x.date <= b && (!gv || x.c.teacher_id === gv || x.s.teacher_id === gv))
     .reverse()
   const who = (x: (typeof rows)[number]) =>
     x.off && !x.sub ? (
@@ -230,7 +244,7 @@ function Subs({ a, b, label }: Range) {
     )
   return (
     <Card>
-      <CardHeader title={`GV dạy thay, GV nghỉ — ${label}`} description="Lương tính cho GV thực tế đứng lớp; GV nghỉ không có lương buổi đó." />
+      <CardHeader icon={Repeat} title={`GV dạy thay, GV nghỉ — ${label}`} description="Lương tính cho GV thực tế đứng lớp; GV nghỉ không có lương buổi đó." />
       <DataTable
         className="mt-3"
         rows={rows}
@@ -274,12 +288,28 @@ export default function ReportsPage() {
   const { isAdmin } = useAuth()
   const period = usePeriod("m")
   const [busy, setBusy] = useState(false)
-  const r: Range = { a: period.a, b: period.b, label: period.label }
+  /* Lọc các bảng giáo viên (đánh giá, đi trễ, dạy thay) theo một GV: ?gv= */
+  const f = useUrlFilters(["gv"] as const)
+  const gv = f.get("gv")
+  const r: Range = { a: period.a, b: period.b, label: period.label, gv }
   return (
     <div className="flex flex-col gap-4">
       <PeriodBar
         period={period}
         actions={
+          <>
+          <FilterSelect
+            label="Lọc bảng giáo viên theo GV"
+            allLabel="Tất cả giáo viên"
+            value={gv}
+            onChange={(v) => f.set("gv", v)}
+            className="sm:w-44"
+            options={m.teachers
+              .slice()
+              .sort(byName)
+              .map((t) => ({ value: t.id, label: t.name }))}
+          />
+          <ClearFilters show={f.active} onClear={f.clear} />
           <Button
             isLoading={busy}
             onClick={async () => {
@@ -293,6 +323,7 @@ export default function ReportsPage() {
           >
             {busy ? null : <Download />} Xuất Excel
           </Button>
+          </>
         }
       />
       <Stats {...r} />

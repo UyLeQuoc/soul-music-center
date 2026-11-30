@@ -1,15 +1,19 @@
-/* Giáo viên (vTea / editTea): đơn giá lương theo giờ, 1 kèm 1 và lớp nhóm. */
-import { useEffect, useState } from "react"
-import { useSearchParams } from "react-router"
+/* Giáo viên (vTea / editTea): đơn giá lương theo giờ, 1 kèm 1 và lớp nhóm.
+   Quản trị viên thấy thêm tài khoản ngân hàng nhận lương (bảng riêng, RLS chỉ admin). */
+import { useState } from "react"
 import { GraduationCap, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, EmptyState, SearchInput, Table, Td, Th, Toolbar } from "@/components/common"
+import { ClearFilters, FilterBar, FilterSelect, NoMatch, ResultCount, useUrlFilters } from "@/components/filter-bar"
+import { cleanPayee, PAYEE_FIELDS } from "@/components/finance/payee"
 import { FormDialog, type Values } from "@/components/form-dialog"
 import { RowActions } from "@/components/schedule/shared"
+import { useAuth } from "@/lib/auth"
 import { useMutations } from "@/lib/data"
 import { byName, matches, money, phoneFmt } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { Teacher } from "@/lib/types"
+import { PersonAvatar } from "@/components/person-avatar"
 
 const FIELDS = [
   { key: "name", label: "Họ tên", required: true, placeholder: "VD: T. Hoan" },
@@ -21,30 +25,25 @@ const FIELDS = [
 export default function TeachersPage() {
   const m = useM()
   const mut = useMutations()
-  const [params, setParams] = useSearchParams()
-  const [q, setQ] = useState("")
+  /* Bộ lọc trên URL: ?q= (tên, SĐT) &mon= (môn đang dạy theo lịch). Link từ Tìm nhanh dùng luôn ?q=. */
+  const f = useUrlFilters(["q", "mon"] as const)
+  const q = f.get("q")
+  const setQ = (v: string) => f.set("q", v)
+  const mon = f.get("mon")
   const [editing, setEditing] = useState<Teacher | null | undefined>(undefined)
-
-  /* Link từ Tìm nhanh: ?q= điền sẵn ô tìm rồi gỡ khỏi URL. */
-  const qParam = params.get("q")
-  useEffect(() => {
-    if (qParam === null) return
-    setQ(qParam)
-    setParams(
-      (p) => {
-        p.delete("q")
-        return p
-      },
-      { replace: true },
-    )
-  }, [qParam, setParams])
+  const { isAdmin } = useAuth()
+  const accOf = (id?: string) => (id ? m.db.payeeAccounts.find((x) => x.person_type === "teacher" && x.person_id === id) : undefined)
 
   const classCount = new Map<string, number>()
   for (const c of m.classes) if (c.teacher_id) classCount.set(c.teacher_id, (classCount.get(c.teacher_id) ?? 0) + 1)
-  const list = m.teachers.filter((t) => matches(q, t.name, t.phone)).sort(byName)
+  const subjectsOf = new Map<string, Set<string>>()
+  for (const c of m.classes) if (c.teacher_id) (subjectsOf.get(c.teacher_id) ?? subjectsOf.set(c.teacher_id, new Set()).get(c.teacher_id)!).add(c.subject)
+  const subjectCount = new Map<string, number>()
+  for (const set of subjectsOf.values()) for (const x of set) subjectCount.set(x, (subjectCount.get(x) ?? 0) + 1)
+  const list = m.teachers.filter((t) => (!mon || subjectsOf.get(t.id)?.has(mon)) && matches(q, t.name, t.phone)).sort(byName)
 
   const save = async (v: Values) => {
-    await mut.save(
+    const saved = await mut.save(
       "teachers",
       {
         ...((editing ?? {}) as Record<string, unknown>),
@@ -56,16 +55,34 @@ export default function TeachersPage() {
       },
       editing ? "Đã lưu giáo viên" : "Đã thêm giáo viên",
     )
+    if (isAdmin) {
+      const acc = cleanPayee(v)
+      const old = accOf(editing?.id)
+      const changed = acc.bank_code !== (old?.bank_code ?? "") || acc.account_no !== (old?.account_no ?? "") || acc.holder !== (old?.holder ?? "")
+      if (changed && (acc.account_no || old)) await mut.setPayee("teacher", String((saved as { id?: string }).id), acc)
+    }
   }
 
   return (
     <div className="flex flex-col gap-4">
       <Toolbar>
-        <SearchInput value={q} onChange={setQ} placeholder="Tìm giáo viên, SĐT…" className="sm:w-72" />
+        <FilterBar className="sm:flex-1">
+          <SearchInput value={q} onChange={setQ} placeholder="Tìm giáo viên, SĐT…" className="col-span-2 sm:w-72 sm:shrink-0" />
+          <FilterSelect
+            label="Lọc theo môn dạy"
+            allLabel="Mọi môn dạy"
+            value={mon}
+            onChange={(v) => f.set("mon", v)}
+            className="col-span-2 sm:col-auto sm:w-44"
+            options={[...subjectCount.keys()].sort().map((x) => ({ value: x, label: x, count: subjectCount.get(x) }))}
+          />
+          <ClearFilters show={f.active} onClear={f.clear} />
+        </FilterBar>
         <Button variant="default" className="sm:ml-auto" onClick={() => setEditing(null)}>
           <Plus /> Thêm giáo viên
         </Button>
       </Toolbar>
+      <ResultCount show={f.active} count={list.length} unit="giáo viên" />
 
       <Card className="overflow-hidden">
         {list.length ? (
@@ -87,7 +104,12 @@ export default function TeachersPage() {
                 <tbody>
                   {list.map((t) => (
                     <tr key={t.id} className="[&:last-child>td]:border-b-0">
-                      <Td className="font-medium">{t.name}</Td>
+                      <Td className="font-medium">
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <PersonAvatar name={t.name} seed={t.id} size={32} />
+                          <span className="truncate">{t.name}</span>
+                        </span>
+                      </Td>
                       <Td className="whitespace-nowrap tabular-nums">{t.phone ? phoneFmt(t.phone) : <span className="text-muted">—</span>}</Td>
                       <Td align="right">{money(t.rate_1on1)}</Td>
                       <Td align="right">{money(t.rate_group)}</Td>
@@ -103,6 +125,7 @@ export default function TeachersPage() {
             <ul className="divide-y divide-border sm:hidden">
               {list.map((t) => (
                 <li key={t.id} className="flex items-start gap-3 px-4 py-3">
+                  <PersonAvatar name={t.name} seed={t.id} size={40} className="mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{t.name}</p>
                     <p className="truncate text-xs text-muted tabular-nums">
@@ -118,7 +141,7 @@ export default function TeachersPage() {
             </ul>
           </>
         ) : m.teachers.length ? (
-          <EmptyState icon={GraduationCap} title={`Không có giáo viên nào khớp "${q}"`} action={<Button onClick={() => setQ("")}>Xoá tìm kiếm</Button>} />
+          <NoMatch what="giáo viên nào" onClear={f.clear} />
         ) : (
           <EmptyState
             icon={GraduationCap}
@@ -137,8 +160,13 @@ export default function TeachersPage() {
         open={editing !== undefined}
         onOpenChange={(o) => !o && setEditing(undefined)}
         title={editing ? "Sửa giáo viên" : "Thêm giáo viên"}
-        fields={FIELDS}
-        initial={editing ? { name: editing.name, phone: editing.phone, rate_1on1: editing.rate_1on1, rate_group: editing.rate_group } : { name: "", phone: "", rate_1on1: 120000, rate_group: 150000 }}
+        fields={isAdmin ? [...FIELDS, ...PAYEE_FIELDS.map((f) => ({ ...f, advanced: true }))] : FIELDS}
+        initial={{
+          ...(editing ? { name: editing.name, phone: editing.phone, rate_1on1: editing.rate_1on1, rate_group: editing.rate_group } : { name: "", phone: "", rate_1on1: 120000, rate_group: 150000 }),
+          bank_code: accOf(editing?.id)?.bank_code ?? "",
+          account_no: accOf(editing?.id)?.account_no ?? "",
+          holder: accOf(editing?.id)?.holder ?? "",
+        }}
         onSubmit={save}
         submitLabel={editing ? "Lưu giáo viên" : "Thêm giáo viên"}
       />

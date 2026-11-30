@@ -11,9 +11,11 @@ import { CourseReportDialog } from "@/components/students/course-report"
 import { StatusDialog, StudentStatusBadge } from "@/components/students/status"
 import { MARK_LABEL } from "@/lib/constants"
 import { invoiceKind, live, sessionTeacherId, sourceOf } from "@/lib/domain"
-import { DAYS, money, phoneFmt, today, vd } from "@/lib/format"
+import { DAYS, money, phoneFmt, today, vd, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import { cn } from "@/lib/utils"
+import { PersonAvatar } from "@/components/person-avatar"
+import { PlatformLabel } from "@/components/platform-icon"
 
 const Ctx = createContext<{ open: (id: string) => void } | null>(null)
 
@@ -24,22 +26,54 @@ export function useStudentPanel() {
 }
 
 /** Tên học viên bấm được → mở hồ sơ. Dùng thay cho chữ tên trơn ở mọi bảng, danh sách. */
-export function StudentLink({ id, name, className }: { id: string; name?: string; className?: string }) {
+export function StudentLink({ id, name, className, avatar }: { id: string; name?: string; className?: string; /** Cỡ avatar (px); bỏ trống = chỉ tên */ avatar?: number }) {
   const { open } = useStudentPanel()
   const m = useM()
   const label = name ?? m.student(id)?.name ?? "—"
+  const onClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    open(id)
+  }
+  if (avatar)
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn("group/sl -my-1 inline-flex max-w-full min-w-0 cursor-pointer items-center gap-2 py-1 text-left font-medium", className)}
+        title={`Xem hồ sơ ${label}`}
+      >
+        <PersonAvatar name={label} seed={id} size={avatar} />
+        <span className="min-w-0 truncate decoration-foreground/30 underline-offset-4 group-hover/sl:underline">{label}</span>
+      </button>
+    )
   return (
     <button
       type="button"
-      onClick={(e) => {
-        e.stopPropagation()
-        open(id)
-      }}
+      onClick={onClick}
       className={cn("-my-1 max-w-full cursor-pointer truncate py-1 text-left font-medium decoration-foreground/30 underline-offset-4 hover:underline", className)}
       title={`Xem hồ sơ ${label}`}
     >
       {label}
     </button>
+  )
+}
+
+/** Avatar chồng nhau cho một nhóm học viên (tối đa 4), như danh sách học viên của một lớp. */
+export function AvatarStack({ ids, size = 24, max = 4 }: { ids: string[]; size?: number; max?: number }) {
+  const m = useM()
+  const shown = ids.slice(0, max)
+  if (!shown.length) return null
+  return (
+    <span className="flex shrink-0 -space-x-2" aria-hidden>
+      {shown.map((id) => (
+        <PersonAvatar key={id} name={m.student(id)?.name ?? id} seed={id} size={size} ring={false} className="ring-2 ring-surface" />
+      ))}
+      {ids.length > max ? (
+        <span className="flex items-center justify-center rounded-full bg-secondary text-[11px] font-medium text-muted ring-2 ring-surface" style={{ width: size, height: size }}>
+          +{ids.length - max}
+        </span>
+      ) : null}
+    </span>
   )
 }
 
@@ -67,7 +101,15 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
   const s = m.student(id)
   if (!s) return <p className="p-5 text-sm text-muted">Không tìm thấy học viên.</p>
   const rem = m.remaining.get(s.id) ?? 0
-  const classes = (m.classesByStudent.get(s.id) ?? []).slice().sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || a.start_time.localeCompare(b.start_time))
+  const classes = (m.classesByStudent.get(s.id) ?? [])
+    .slice()
+    .sort(
+      (a, b) =>
+        Number(a.is_makeup) - Number(b.is_makeup) ||
+        (a.is_makeup ? (a.makeup_date ?? "").localeCompare(b.makeup_date ?? "") : ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7)) ||
+        a.start_time.localeCompare(b.start_time),
+    )
+  const regularCount = classes.filter((c) => !c.is_makeup).length
   const marks = m.db.marks.filter((x) => x.student_id === s.id).sort((a, b) => b.session_date.localeCompare(a.session_date))
   const invoices = live(m.db.invoices).filter((i) => i.student_id === s.id).sort((a, b) => b.issue_date.localeCompare(a.issue_date))
   const unpaid = invoices.filter((i) => !i.paid)
@@ -79,14 +121,19 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <>
       <SheetHeader className="gap-1 px-5 pt-5 pb-4">
-        <SheetTitle className="pr-8 text-lg font-semibold text-balance">{s.name}</SheetTitle>
-        <SheetDescription asChild>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-            <Subject name={s.subject} className="text-foreground" />
-            <span>· {s.level}</span>
-            {s.code ? <span>· Mã {s.code}</span> : null}
+        <div className="flex items-center gap-3 pr-8">
+          <PersonAvatar name={s.name} seed={s.id} size={56} className="ring-4 ring-gold/15" />
+          <div className="min-w-0">
+            <SheetTitle className="text-lg font-semibold text-balance">{s.name}</SheetTitle>
+            <SheetDescription asChild>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                <Subject name={s.subject} className="text-foreground" />
+                <span>· {s.level}</span>
+                {s.code ? <span>· Mã {s.code}</span> : null}
+              </div>
+            </SheetDescription>
           </div>
-        </SheetDescription>
+        </div>
         {s.status ? (
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
             <StudentStatusBadge s={s} />
@@ -160,13 +207,13 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
           <dt className="text-muted">Phụ huynh</dt>
           <dd>{s.parent || <span className="text-muted">—</span>}</dd>
           <dt className="text-muted">Nguồn</dt>
-          <dd>{sourceOf(m, s) || <span className="text-muted">—</span>}</dd>
+          <dd>{sourceOf(m, s) ? <PlatformLabel name={sourceOf(m, s)} /> : <span className="text-muted">—</span>}</dd>
           <dt className="text-muted">Năm đăng ký</dt>
           <dd>{s.reg_year || <span className="text-muted">—</span>}</dd>
         </dl>
       </Section>
 
-      <Section title="Lịch học" aside={<span className="text-xs text-muted">{classes.length} buổi/tuần</span>}>
+      <Section title="Lịch học" aside={<span className="text-xs text-muted">{regularCount} buổi/tuần</span>}>
         {classes.length ? (
           <ul className="flex flex-col gap-2">
             {classes.map((c) => {
@@ -174,7 +221,7 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
               return (
                 <li key={c.id} className="flex items-start gap-3 text-sm">
                   <span className="w-24 shrink-0 tabular-nums">
-                    <span className="font-medium">{DAYS[c.weekday]}</span>
+                    <span className="font-medium">{c.is_makeup && c.makeup_date ? `Bù ${vdShort(c.makeup_date)}` : DAYS[c.weekday]}</span>
                     <span className="block text-xs text-muted">
                       {c.start_time}–{c.end_time}
                     </span>
@@ -201,7 +248,7 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
               <li key={`${x.session_date}-${x.class_id}`} className="flex items-center gap-3 text-sm">
                 <span className="w-24 shrink-0 text-muted tabular-nums">{vd(x.session_date)}</span>
                 <span className="min-w-0 flex-1 truncate">{m.cls(x.class_id)?.subject ?? "—"}</span>
-                <Badge tone={MARK_TONE[x.status]}>{MARK_LABEL[x.status]}</Badge>
+                <Badge tone={MARK_TONE[x.status]} className={x.status === "B" ? "bg-gold/20 text-[#6b4e0f]" : undefined}>{MARK_LABEL[x.status]}</Badge>
               </li>
             ))}
           </ul>
@@ -240,7 +287,7 @@ export function StudentPanelProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{ open: setId }}>
       {children}
       <Sheet open={!!id} onOpenChange={(v) => !v && setId(null)}>
-        <SheetContent side="right" className="w-full gap-0 overflow-y-auto bg-surface p-0 sm:max-w-md">
+        <SheetContent side="right" className="gap-0 overflow-y-auto bg-surface p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
           {id ? <Profile id={id} onClose={() => setId(null)} /> : null}
         </SheetContent>
       </Sheet>

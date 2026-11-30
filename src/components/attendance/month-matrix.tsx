@@ -1,9 +1,10 @@
 /* Bảng điểm danh tháng (bản v5 vMat, chuyển từ Báo cáo sang Điểm danh): học viên đang học hoặc có điểm danh
    trong tháng; mã C · P · K · B, HP là ngày đóng học phí; cột tên và cột Còn ghim khi cuộn ngang. */
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { useSearchParams } from "react-router"
 import { Users } from "lucide-react"
 import { Card, EmptyState, MonthNav, SearchInput } from "@/components/common"
+import { ClearFilters, FilterSelect, countBy, useUrlFilters } from "@/components/filter-bar"
 import { StudentLink } from "@/components/student-panel"
 import { StudentStatusBadge } from "@/components/students/status"
 import { MARK_CODE } from "@/lib/constants"
@@ -17,7 +18,7 @@ const MARK_CELL: Record<MarkStatus, string> = {
   P: "text-foreground",
   L: "font-semibold text-[var(--warning)]",
   A: "bg-[var(--error-bg)] font-semibold text-[var(--error-strong)]",
-  B: "font-semibold text-primary",
+  B: "bg-gold/15 font-semibold text-[#6b4e0f]",
 }
 
 export function MonthMatrix() {
@@ -25,18 +26,35 @@ export function MonthMatrix() {
   const [params, setParams] = useSearchParams()
   const month = /^\d{4}-\d{2}$/.test(params.get("thang") ?? "") ? (params.get("thang") as string) : thisMonth()
   const setMonth = (v: string) => setParams((p) => (p.set("thang", v), p), { replace: true })
-  const [q, setQ] = useState("")
+  const f = useUrlFilters(["q", "mon"] as const)
+  const q = f.get("q")
+  const mon = f.get("mon")
   const dn = daysInMonth(month)
   const days = Array.from({ length: dn }, (_, i) => i + 1)
   const { marks, paidDays } = useMemo(() => monthMatrix(m, month), [m, month])
-  const students = useMemo(() => m.students.filter((s) => (!s.status || marks.has(s.id)) && matches(q, s.name, s.code, s.parent)).sort(byName), [m.students, marks, q])
+  const base = useMemo(() => m.students.filter((s) => !s.status || marks.has(s.id)), [m.students, marks])
+  const subjectCounts = countBy(base, (s) => s.subject)
+  const students = useMemo(
+    () => base.filter((s) => (!mon || s.subject === mon) && matches(q, s.name, s.code, s.parent)).sort(byName),
+    [base, mon, q],
+  )
   const t = today()
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <MonthNav value={month} onChange={setMonth} />
-        <SearchInput value={q} onChange={setQ} placeholder="Tìm học viên…" className="sm:ml-auto sm:w-72" />
+        <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:items-center">
+          <SearchInput value={q} onChange={(v) => f.set("q", v)} placeholder="Tìm học viên…" className="col-span-2 sm:w-64" />
+          <FilterSelect
+            label="Lọc theo môn"
+            allLabel="Tất cả môn"
+            value={mon}
+            onChange={(v) => f.set("mon", v)}
+            options={[...subjectCounts.keys()].filter(Boolean).sort().map((x) => ({ value: x, label: x, count: subjectCounts.get(x) }))}
+          />
+          <ClearFilters show={f.active} onClear={f.clear} />
+        </div>
       </div>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-xs text-muted sm:px-5">
@@ -50,7 +68,7 @@ export function MonthMatrix() {
             <b className="font-semibold text-[var(--error-strong)]">K</b> không phép
           </span>
           <span>
-            <b className="font-semibold text-primary">B</b> học bù
+            <b className="font-semibold text-[#6b4e0f]">B</b> học bù
           </span>
           <span>
             <b className="font-semibold text-[var(--success)]">HP</b> ngày đóng học phí
@@ -88,7 +106,7 @@ export function MonthMatrix() {
                     <tr key={s.id} className="group">
                       <td className="sticky left-0 z-10 h-9 max-w-36 border-r border-b border-border bg-surface px-3 whitespace-nowrap group-hover:bg-surface-hover sm:max-w-56 sm:pl-5">
                         <span className="flex min-w-0 items-center gap-1.5">
-                          <StudentLink id={s.id} name={s.name} className="min-w-0 font-normal" />
+                          <StudentLink id={s.id} name={s.name} avatar={22} className="min-w-0 font-normal" />
                           {s.status ? <StudentStatusBadge s={s} className="hidden h-5 px-1.5 text-[10px] sm:inline-flex" /> : null}
                         </span>
                       </td>

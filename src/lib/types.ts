@@ -7,10 +7,20 @@ export interface Profile {
   role: Role
   active: boolean
   created_at: string
+  /** Chi nhánh được vào (quản trị viên vào tất cả) */
+  branch_ids: string[]
+}
+
+export interface Branch {
+  id: string
+  name: string
+  address: string
+  sort: number
+  active: boolean
 }
 
 export interface Settings {
-  id: 1
+  branch_id: string
   center_name: string
   address: string
   default_maker: string
@@ -33,6 +43,7 @@ export interface RowMeta {
 
 export interface SoftRow extends RowMeta {
   id: string
+  branch_id?: string
   deleted_at?: string | null
   deleted_by?: string | null
 }
@@ -102,6 +113,9 @@ export interface ClassRow extends SoftRow {
   level: string
   note: string
   is_full: boolean
+  /** Lịch học bù: chỉ hiện đúng ngày makeup_date, học xong thì rời khỏi lịch */
+  is_makeup: boolean
+  makeup_date: string | null
 }
 
 /** Trạng thái GV của buổi: '' chưa · P có dạy · M dạy bù · A vắng */
@@ -122,6 +136,7 @@ export interface AttendanceMark {
   class_id: string
   student_id: string
   status: MarkStatus
+  branch_id?: string
   updated_at?: string | null
   updated_by?: string | null
 }
@@ -172,6 +187,9 @@ export interface Post extends SoftRow {
   interactions: number
   contacts: number
   cost: number
+  stats_updated_at: string | null
+  stats_error: string
+  stats_history: { t: string; v: number; i: number }[]
 }
 
 /** Chỉ quản trị viên đọc được (RLS). Nhân viên nạp ra mảng rỗng. */
@@ -186,6 +204,37 @@ export interface Expense extends SoftRow {
 export interface StaffRate {
   staff_id: string
   hourly_rate: number
+  /** % hoa hồng trên học phí đã thu của phiếu Đăng ký mới / Gia hạn do NV này tư vấn */
+  commission_new_pct: number
+  commission_renew_pct: number
+}
+
+/** Hoa hồng / thưởng nhập tay (chỉ quản trị viên) */
+export interface Commission extends SoftRow {
+  staff_id: string
+  commission_date: string
+  amount: number
+  note: string
+}
+
+/** Tài khoản ngân hàng nhận lương (chỉ quản trị viên) */
+export interface PayeeAccount {
+  person_type: "teacher" | "staff"
+  person_id: string
+  bank_code: string
+  account_no: string
+  holder: string
+}
+
+export interface MarketingEvent extends SoftRow {
+  event_date: string
+  type: string
+  name: string
+  place: string
+  cost: number
+  attendees: number
+  contacts: number
+  note: string
 }
 
 export interface AuditEntry {
@@ -217,6 +266,11 @@ export interface Db {
   posts: Post[]
   expenses: Expense[]
   staffRates: StaffRate[]
+  commissions: Commission[]
+  payeeAccounts: PayeeAccount[]
+  marketingEvents: MarketingEvent[]
+  /** Chi nhánh đang xem */
+  branchId: string
 }
 
 export type SoftTable =
@@ -230,3 +284,5 @@ export type SoftTable =
   | "staff_shifts"
   | "posts"
   | "expenses"
+  | "commissions"
+  | "marketing_events"

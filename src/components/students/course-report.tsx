@@ -21,9 +21,13 @@ function printHtml(html: string, title: string) {
       `</head><body>${html}</body></html>`,
   )
   d.close()
-  f.contentWindow?.focus()
-  f.contentWindow?.print()
-  setTimeout(() => f.remove(), 1500)
+  // Chờ logo tải xong rồi mới in, không thì bản in thiếu logo.
+  const imgs = Array.from(d.images)
+  Promise.all(imgs.map((i) => (i.complete ? Promise.resolve() : new Promise((r) => (i.onload = i.onerror = () => r(null)))))).then(() => {
+    f.contentWindow?.focus()
+    f.contentWindow?.print()
+    setTimeout(() => f.remove(), 1500)
+  })
 }
 
 export function CourseReportDialog({ open, onOpenChange, studentId }: { open: boolean; onOpenChange: (v: boolean) => void; studentId: string | null }) {
@@ -51,8 +55,13 @@ export function CourseReportDialog({ open, onOpenChange, studentId }: { open: bo
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="overflow-x-auto rounded-lg border border-border">
             <div ref={docRef} style={{ background: "#fff", color: "#000", padding: 24, minWidth: 560, fontFamily: '"Times New Roman", Times, serif', fontSize: 15, lineHeight: 1.45 }}>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{m.settings.center_name}</div>
-              {m.settings.address ? <div style={{ fontSize: 12, color: "#666" }}>{m.settings.address}</div> : null}
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <img src={`${window.location.origin}/brand/logo-dark.png`} alt={m.settings.center_name} style={{ height: 44, width: "auto", display: "block" }} />
+                <div style={{ borderLeft: "1px solid #ddd", paddingLeft: 14 }}>
+                  <div style={{ fontSize: 18, fontWeight: 700 }}>{m.settings.center_name}</div>
+                  {m.settings.address ? <div style={{ fontSize: 12, color: "#666" }}>{m.settings.address}</div> : null}
+                </div>
+              </div>
               <h2 style={{ fontSize: 26, margin: "14px 0 8px", fontWeight: 700 }}>THỐNG KÊ BUỔI HỌC{r.from ? " TRONG KHÓA" : ""}</h2>
               <div>
                 <b>Học viên:</b> {s.name}

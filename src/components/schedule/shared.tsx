@@ -3,6 +3,9 @@ import type { ReactNode } from "react"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Badge } from "@/components/common"
+import { vdShort } from "@/lib/format"
+import type { ClassRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /** Nút ⋯ cuối dòng: Sửa, Xoá (xoá = chuyển vào thùng rác, có Hoàn tác). */
@@ -63,4 +66,10 @@ export function shiftHours(from: string, to: string) {
   const t = (to || "0:0").split(":").map(Number)
   const h = (t[0] * 60 + t[1] - (f[0] * 60 + f[1])) / 60
   return h < 0 ? h + 24 : h
+}
+
+/** Nhãn "Học bù dd/mm" cho lịch học bù (chỉ hiện đúng ngày bù, học xong tự rời khỏi lịch). */
+export function MakeupBadge({ c }: { c: ClassRow }) {
+  if (!c.is_makeup) return null
+  return <Badge tone="warning">Học bù{c.makeup_date ? ` ${vdShort(c.makeup_date)}` : ""}</Badge>
 }

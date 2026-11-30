@@ -35,3 +35,33 @@ export function RateInput({ value, onSave, label, className }: { value: number; 
     </div>
   )
 }
+
+/** Ô % hoa hồng sửa tại chỗ (0–100, cho phép số lẻ), rời ô / Enter là lưu. */
+export function PctInput({ value, onSave, label, className }: { value: number; onSave: (v: number) => void; label: string; className?: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft === null) return
+    const v = Math.min(100, Math.max(0, Number(draft.replace(",", ".")) || 0))
+    setDraft(null)
+    if (v !== value) onSave(v)
+  }
+  return (
+    <div className={cn("relative", className)}>
+      <Input
+        inputMode="decimal"
+        aria-label={label}
+        placeholder="0"
+        value={draft ?? (value ? String(value).replace(".", ",") : "")}
+        onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ""))}
+        onFocus={(e) => e.target.select()}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur()
+          if (e.key === "Escape") setDraft(null)
+        }}
+        className="h-8 rounded-lg pr-6 text-right tabular-nums"
+      />
+      <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted">%</span>
+    </div>
+  )
+}

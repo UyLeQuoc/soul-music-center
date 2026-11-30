@@ -2,13 +2,15 @@
    chữ serif, bảng kẻ ô, QR VietQR). Tài liệu dùng style inline để in qua iframe ra đúng như trên màn hình:
    in thẳng từ Dialog thì khung Dialog (fixed + transform, cuộn trong) cắt mất phiếu khi in. */
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Download, Printer, Receipt } from "lucide-react"
+import { Printer, Receipt } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MoneyInput } from "@/components/form-dialog"
 import { QuickPayButton } from "@/components/fees/invoice-forms"
+import { ShareImageButtons } from "@/components/share-image"
+import { downloadBlob, pngName, qrPng } from "@/lib/doc-image"
 import { invoiceKind, qrContent, qrUrl } from "@/lib/domain"
 import { money, noAccent, vd } from "@/lib/format"
 import { useM } from "@/lib/model-context"
@@ -41,17 +43,10 @@ function printHtml(html: string, title: string) {
   })
 }
 
-/** Tải ảnh QR để gửi qua Zalo; máy chủ ảnh chặn tải thì mở ảnh ở tab mới để lưu tay. */
-async function downloadQr(url: string, fileName: string) {
+/** Tải ảnh QR (PNG thật) để gửi qua Zalo; không tải được thì mở ảnh ở tab mới để lưu tay. */
+export async function downloadQr(url: string, fileName: string) {
   try {
-    const r = await fetch(url)
-    if (!r.ok) throw new Error(String(r.status))
-    const blob = await r.blob()
-    const a = document.createElement("a")
-    a.href = URL.createObjectURL(blob)
-    a.download = fileName
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+    downloadBlob(await qrPng(url), fileName)
   } catch {
     window.open(url, "_blank", "noopener")
   }
@@ -95,14 +90,16 @@ export function PrintDocDialog({ open, onOpenChange, ids, receipt: receiptProp, 
   const title = `${receipt ? "Bien lai hoc phi" : "Phieu bao hoc phi"} - ${noAccent(uniq(vs.map((v) => m.student(v.student_id)?.name)))} - ${vd(docDate)}`
 
   const cell: React.CSSProperties = { border: "1px solid #999", padding: "6px 8px", textAlign: "left", verticalAlign: "top", color: "#000" }
-  const head: React.CSSProperties = { ...cell, fontWeight: 700 }
+  const head: React.CSSProperties = { ...cell, fontWeight: 700, fontSize: 12.5, textTransform: "uppercase", verticalAlign: "middle" }
+  /** Số phiếu để tra lại: BL/PB-ddmmyy-4 ký tự đầu mã phiếu */
+  const docNo = `${receipt ? "BL" : "PB"}-${(docDate ?? "").slice(2).split("-").reverse().join("")}-${vs.map((v) => v.id.slice(0, 4).toUpperCase()).join("")}`
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={cn("flex max-h-[92dvh] flex-col gap-0 p-0", multi ? "sm:max-w-3xl" : "sm:max-w-2xl")}>
         <DialogHeader className="border-b border-border px-5 pt-5 pb-4">
           <DialogTitle className="text-base font-semibold">{receipt ? (multi ? "Biên lai gộp" : "Biên lai học phí") : multi ? "Phiếu báo gộp" : "Phiếu báo học phí"}</DialogTitle>
-          <DialogDescription>Xem lại rồi bấm In phiếu, hoặc chọn Lưu thành PDF trong hộp in.</DialogDescription>
+          <DialogDescription>Gửi qua Zalo: bấm Chép ảnh rồi dán vào khung chat (điện thoại: Gửi ảnh → chọn Zalo). Cần giấy thì In phiếu.</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {showQr ? (
@@ -127,8 +124,13 @@ export function PrintDocDialog({ open, onOpenChange, ids, receipt: receiptProp, 
               ref={docRef}
               style={{ background: "#fff", color: "#000", padding: 24, minWidth: 560, fontFamily: '"Times New Roman", Times, serif', fontSize: 15, lineHeight: 1.45 }}
             >
-              <div style={{ color: col, fontSize: 22, fontWeight: 700 }}>{s.center_name}</div>
-              {s.address ? <div style={{ fontSize: 12, color: "#666" }}>{s.address}</div> : null}
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <img src={`${window.location.origin}/brand/logo-dark.png`} alt={s.center_name} style={{ height: 44, width: "auto", display: "block" }} />
+                <div style={{ borderLeft: "1px solid #ddd", paddingLeft: 14 }}>
+                  <div style={{ color: col, fontSize: 18, fontWeight: 700 }}>{s.center_name}</div>
+                  {s.address ? <div style={{ fontSize: 12, color: "#666" }}>{s.address}</div> : null}
+                </div>
+              </div>
               <h2 style={{ color: col, fontSize: 30, margin: "22px 0 6px", fontWeight: 700 }}>{receipt ? "BIÊN LAI HỌC PHÍ" : "PHIẾU BÁO HỌC PHÍ"}</h2>
               {parents ? (
                 <div>
@@ -140,6 +142,7 @@ export function PrintDocDialog({ open, onOpenChange, ids, receipt: receiptProp, 
               </div>
               <div>
                 <b>Ngày xuất phiếu:</b> {vd(docDate)}
+                <span style={{ float: "right", fontSize: 12, color: "#666" }}>Số: {docNo}</span>
               </div>
               <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 14 }}>
                 <thead>
@@ -199,6 +202,12 @@ export function PrintDocDialog({ open, onOpenChange, ids, receipt: receiptProp, 
               {receipt ? (
                 <p style={{ margin: "12px 0" }}>
                   <b style={{ color: col }}>HÌNH THỨC THANH TOÁN:</b> {uniq(vs.map((v) => v.method))}
+                  {uniq(vs.map((v) => v.collector)) ? (
+                    <>
+                      <br />
+                      <b style={{ color: col }}>NGƯỜI THU TIỀN:</b> {uniq(vs.map((v) => v.collector))}
+                    </>
+                  ) : null}
                 </p>
               ) : null}
               <p style={{ margin: "12px 0" }}>
@@ -234,11 +243,6 @@ export function PrintDocDialog({ open, onOpenChange, ids, receipt: receiptProp, 
           <Button onClick={() => onOpenChange(false)} className="sm:mr-auto">
             Đóng
           </Button>
-          {showQr ? (
-            <Button onClick={() => void downloadQr(qrUrl(s, qrAmount, qrText), `QR-${noAccent(uniq(vs.map((v) => m.student(v.student_id)?.name))).replace(/[^A-Za-z0-9]+/g, "-")}-${qrAmount}.png`)}>
-              <Download /> Tải ảnh QR
-            </Button>
-          ) : null}
           {!receipt && allPaid ? (
             <Button onClick={() => setReceipt(true)}>
               <Receipt /> Xem biên lai
@@ -253,9 +257,15 @@ export function PrintDocDialog({ open, onOpenChange, ids, receipt: receiptProp, 
               onMore={!multi && onMorePay ? () => onMorePay(v0) : undefined}
             />
           ) : null}
-          <Button variant="default" onClick={() => docRef.current && printHtml(docRef.current.outerHTML, title)}>
-            <Printer /> {receipt ? "In biên lai" : "In phiếu báo"}
+          <Button onClick={() => docRef.current && printHtml(docRef.current.outerHTML, title)}>
+            <Printer /> {receipt ? "In biên lai" : "In phiếu"}
           </Button>
+          {/* Gửi phiếu dạng ảnh qua Zalo: máy tính chép ảnh rồi dán, điện thoại mở bảng chia sẻ */}
+          <ShareImageButtons
+            target={docRef}
+            title={title}
+            fileName={pngName(receipt ? "Bien-lai" : "Phieu-bao", uniq(vs.map((v) => m.student(v.student_id)?.name)), docDate)}
+          />
         </div>
       </DialogContent>
     </Dialog>

@@ -5,6 +5,9 @@
    Chỉ import tương đối + `import type` để Node chạy thẳng file .ts (scripts/import-legacy.ts). */
 import type {
   AttendanceMark,
+  Commission,
+  MarketingEvent,
+  PayeeAccount,
   AttendanceSession,
   ClassRow,
   Db,
@@ -70,6 +73,11 @@ export interface LegacyImport {
   posts: Post[]
   expenses: Expense[]
   staffRates: StaffRate[]
+  commissions: Commission[]
+  payeeAccounts: PayeeAccount[]
+  marketingEvents: MarketingEvent[]
+  /** Khoá lấy lượt xem (dùng chung mọi chi nhánh) */
+  integrations: { youtube_api_key: string; stats_url: string }
   /** Những gì bỏ qua vì trỏ tới dữ liệu đã bị xoá từ trước, kèm lý do. */
   skipped: string[]
   /** Những gì đã tự sửa (tên thừa ký tự…). */
@@ -80,7 +88,7 @@ export function fromLegacy(S: Obj): LegacyImport {
   const skipped: string[] = []
   const fixed: string[] = []
 
-  const known = ["name", "students", "teachers", "classes", "att", "inv", "extra", "shifts", "staff", "leads", "maker", "lateGrace", "lateX", "addr", "bk", "ac", "ah", "exp", "posts"]
+  const known = ["name", "students", "teachers", "classes", "att", "inv", "extra", "shifts", "staff", "leads", "maker", "lateGrace", "lateX", "addr", "bk", "ac", "ah", "exp", "posts", "comm", "mka", "mkDone", "ytKey", "statUrl"]
   const settings: Partial<Settings> = {
     center_name: nfc(S.name) || "SOUL MUSIC CENTER",
     address: nfc(S.addr ?? LEGACY_DEFAULTS.addr),
@@ -99,7 +107,7 @@ export function fromLegacy(S: Obj): LegacyImport {
     phone: nfc(t.phone),
     rate_1on1: num(t.r1, 120000),
     rate_group: num(t.rg, 150000),
-    meta: rest(t, ["id", "name", "phone", "r1", "rg"]),
+    meta: rest(t, ["id", "name", "phone", "r1", "rg", "bk", "ac", "ah"]),
   }))
 
   const staff: Staff[] = arr(S.staff).map((s) => ({
@@ -107,11 +115,14 @@ export function fromLegacy(S: Obj): LegacyImport {
     name: nfc(s.name),
     phone: nfc(s.phone),
     role: nfc(s.role) || "Lễ tân",
-    meta: rest(s, ["id", "name", "phone", "role", "rate"]),
+    meta: rest(s, ["id", "name", "phone", "role", "rate", "cpn", "cpr", "bk", "ac", "ah"]),
   }))
   const staffRates: StaffRate[] = arr(S.staff)
-    .filter((s) => num(s.rate) > 0)
-    .map((s) => ({ staff_id: String(s.id), hourly_rate: num(s.rate) }))
+    .filter((s) => num(s.rate) > 0 || num(s.cpn) > 0 || num(s.cpr) > 0)
+    .map((s) => ({ staff_id: String(s.id), hourly_rate: num(s.rate), commission_new_pct: num(s.cpn), commission_renew_pct: num(s.cpr) }))
+  const payee = (person_type: PayeeAccount["person_type"], p: Obj): PayeeAccount[] =>
+    p.ac ? [{ person_type, person_id: String(p.id), bank_code: nfc(p.bk).toUpperCase(), account_no: nfc(p.ac).replace(/\s+/g, ""), holder: nfc(p.ah) }] : []
+  const payeeAccounts: PayeeAccount[] = [...arr(S.teachers).flatMap((t) => payee("teacher", t)), ...arr(S.staff).flatMap((x) => payee("staff", x))]
 
   const leads: Lead[] = arr(S.leads).map((l) => ({
     id: String(l.id),
@@ -168,7 +179,8 @@ export function fromLegacy(S: Obj): LegacyImport {
   const teacherIds = new Set(teachers.map((t) => t.id))
   const tid = (v: unknown) => (v && teacherIds.has(String(v)) ? String(v) : null)
 
-  const classes: ClassRow[] = arr(S.classes).map((c) => {
+  // Lịch học bù đã học xong (v8-1 chuyển sang mkDone) vẫn nhập để tính lương GV; app tự ẩn khỏi lịch.
+  const classes: ClassRow[] = [...arr(S.classes), ...arr(S.mkDone)].map((c) => {
     const sids = (Array.isArray(c.sids) ? (c.sids as unknown[]) : []).map(String)
     const okSids = sids.filter((x) => studentIds.has(x))
     if (okSids.length !== sids.length) skipped.push(`Lớp ${String(c.id)}: bỏ ${sids.length - okSids.length} học viên không còn tồn tại`)
@@ -184,7 +196,9 @@ export function fromLegacy(S: Obj): LegacyImport {
       level: nfc(c.lv),
       note: nfc(c.note),
       is_full: !!c.full,
-      meta: rest(c, ["id", "mon", "sids", "tid", "day", "from", "to", "room", "lv", "note", "full"]),
+      is_makeup: !!c.mk,
+      makeup_date: date(c.mdate),
+      meta: rest(c, ["id", "mon", "sids", "tid", "day", "from", "to", "room", "lv", "note", "full", "mk", "mdate"]),
     }
   })
   const classById = new Map(classes.map((c) => [c.id, c]))
@@ -300,7 +314,10 @@ export function fromLegacy(S: Obj): LegacyImport {
     interactions: num(x.inter),
     contacts: num(x.ld),
     cost: num(x.cost),
-    meta: rest(x, ["id", "date", "platform", "fmt", "title", "link", "by", "views", "inter", "ld", "cost"]),
+    stats_updated_at: num(x.upd) ? new Date(num(x.upd)).toISOString() : null,
+    stats_error: nfc(x.err),
+    stats_history: arr(x.hist).map((h) => ({ t: new Date(num(h.t)).toISOString(), v: num(h.v), i: num(h.i) })),
+    meta: rest(x, ["id", "date", "platform", "fmt", "title", "link", "by", "views", "inter", "ld", "cost", "upd", "err", "hist"]),
   }))
   const expenses: Expense[] = arr(S.exp).map((x) => ({
     id: String(x.id),
@@ -311,7 +328,32 @@ export function fromLegacy(S: Obj): LegacyImport {
     meta: rest(x, ["id", "date", "cat", "amt", "note"]),
   }))
 
-  return { settings, teachers, staff, leads, students, classes, sessions, marks, invoices, extraShifts, staffShifts, posts, expenses, staffRates, skipped, fixed }
+  const staffIdSet = new Set(staff.map((x) => x.id))
+  const commissions: Commission[] = arr(S.comm)
+    .filter((x) => staffIdSet.has(String(x.sid)))
+    .map((x) => ({
+      id: String(x.id),
+      staff_id: String(x.sid),
+      commission_date: date(x.date) ?? new Date().toISOString().slice(0, 10),
+      amount: num(x.amt),
+      note: nfc(x.note),
+      meta: rest(x, ["id", "sid", "date", "amt", "note"]),
+    }))
+  const marketingEvents: MarketingEvent[] = arr(S.mka).map((x) => ({
+    id: String(x.id),
+    event_date: date(x.date) ?? new Date().toISOString().slice(0, 10),
+    type: nfc(x.type) || "Khác",
+    name: nfc(x.name),
+    place: nfc(x.place),
+    cost: num(x.cost),
+    attendees: num(x.ppl),
+    contacts: num(x.ld),
+    note: nfc(x.note),
+    meta: rest(x, ["id", "date", "type", "name", "place", "cost", "ppl", "ld", "note"]),
+  }))
+  const integrations = { youtube_api_key: nfc(S.ytKey), stats_url: nfc(S.statUrl) }
+
+  return { settings, teachers, staff, leads, students, classes, sessions, marks, invoices, extraShifts, staffShifts, posts, expenses, staffRates, commissions, payeeAccounts, marketingEvents, integrations, skipped, fixed }
 }
 
 /** Xuất đúng khuôn biến `S` của app HTML cũ. Dòng trong thùng rác không xuất. */
@@ -347,10 +389,18 @@ export function toLegacy(db: Db): Obj {
       ...(s.status ? { status: s.status, sdate: s.status_date ?? "", snote: s.status_note, hcl: s.held_class_ids, ltid: s.left_teacher_ids } : {}),
       ...(s.hold_until ? { hto: s.hold_until } : {}),
     })),
-    teachers: live(db.teachers).map((t) => ({ ...t.meta, id: t.id, name: t.name, phone: t.phone, r1: t.rate_1on1, rg: t.rate_group })),
+    teachers: live(db.teachers).map((t) => {
+      const acc = db.payeeAccounts.find((x) => x.person_type === "teacher" && x.person_id === t.id)
+      return { ...t.meta, id: t.id, name: t.name, phone: t.phone, r1: t.rate_1on1, rg: t.rate_group, ...(acc ? { bk: acc.bank_code, ac: acc.account_no, ah: acc.holder } : {}) }
+    }),
     classes: live(db.classes).map((c) => ({
       ...c.meta, id: c.id, mon: c.subject, sids: c.student_ids, tid: c.teacher_id ?? "", day: c.weekday,
       from: c.start_time, to: c.end_time, room: c.room, lv: c.level, note: c.note, full: c.is_full,
+      ...(c.is_makeup ? { mk: "1", mdate: c.makeup_date ?? "" } : {}),
+    })),
+    comm: live(db.commissions).map((x) => ({ ...x.meta, id: x.id, sid: x.staff_id, date: x.commission_date, amt: x.amount, note: x.note })),
+    mka: live(db.marketingEvents).map((x) => ({
+      ...x.meta, id: x.id, date: x.event_date, type: x.type, name: x.name, place: x.place, cost: x.cost, ppl: x.attendees, ld: x.contacts, note: x.note,
     })),
     att,
     inv: live(db.invoices).map((i) => ({
@@ -363,12 +413,20 @@ export function toLegacy(db: Db): Obj {
       ...x.meta, id: x.id, sid: x.staff_id, date: x.shift_date, ca: x.shift, from: x.start_time, to: x.end_time, note: x.note,
     })),
     staff: live(db.staff).map((s) => {
-      const rate = db.staffRates.find((r) => r.staff_id === s.id)?.hourly_rate
-      return { ...s.meta, id: s.id, name: s.name, phone: s.phone, role: s.role, ...(rate ? { rate } : {}) }
+      const r = db.staffRates.find((x) => x.staff_id === s.id)
+      const acc = db.payeeAccounts.find((x) => x.person_type === "staff" && x.person_id === s.id)
+      return {
+        ...s.meta, id: s.id, name: s.name, phone: s.phone, role: s.role,
+        ...(r ? { rate: r.hourly_rate, cpn: r.commission_new_pct, cpr: r.commission_renew_pct } : {}),
+        ...(acc ? { bk: acc.bank_code, ac: acc.account_no, ah: acc.holder } : {}),
+      }
     }),
     posts: live(db.posts).map((x) => ({
       ...x.meta, id: x.id, date: x.post_date, platform: x.platform, fmt: x.format, title: x.title, link: x.link, by: x.posted_by,
       views: x.views, inter: x.interactions, ld: x.contacts, cost: x.cost,
+      ...(x.stats_updated_at ? { upd: Date.parse(x.stats_updated_at) } : {}),
+      ...(x.stats_error ? { err: x.stats_error } : {}),
+      ...(x.stats_history?.length ? { hist: x.stats_history.map((h) => ({ t: Date.parse(h.t), v: h.v, i: h.i })) } : {}),
     })),
     exp: live(db.expenses).map((x) => ({ ...x.meta, id: x.id, date: x.expense_date, cat: x.category, amt: x.amount, note: x.note })),
     leads: live(db.leads).map((l) => ({
@@ -391,7 +449,10 @@ export const IMPORT_ORDER = [
   ["extra_shifts", "extraShifts"],
   ["staff_shifts", "staffShifts"],
   ["staff_rates", "staffRates"],
+  ["commissions", "commissions"],
+  ["payee_accounts", "payeeAccounts"],
   ["posts", "posts"],
+  ["marketing_events", "marketingEvents"],
   ["expenses", "expenses"],
   ["attendance_sessions", "sessions"],
   ["attendance_marks", "marks"],

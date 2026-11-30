@@ -3,16 +3,20 @@ import { useState } from "react"
 import { useSearchParams } from "react-router"
 import { CalendarClock, IdCard, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge, Card, DateNav, EmptyState, MonthNav, Table, Td, Th, Toolbar, dayTitle } from "@/components/common"
+import { Badge, Card, DateNav, EmptyState, MonthNav, SearchInput, Table, Td, Th, Toolbar, dayTitle } from "@/components/common"
+import { ClearFilters, FilterBar, FilterSelect, NoMatch, ResultCount, countBy, useUrlFilters } from "@/components/filter-bar"
+import { cleanPayee, PAYEE_FIELDS } from "@/components/finance/payee"
 import { FormDialog, type Values } from "@/components/form-dialog"
 import { RowActions, Segmented, shiftHours } from "@/components/schedule/shared"
 import { SHIFTS, STAFF_ROLES } from "@/lib/constants"
+import { useAuth } from "@/lib/auth"
 import { useMutations } from "@/lib/data"
 import { live } from "@/lib/domain"
-import { byName, daysInMonth, hoursFmt, phoneFmt, thisMonth, today } from "@/lib/format"
+import { byName, daysInMonth, hoursFmt, matches, money, phoneFmt, thisMonth, today } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { Staff, StaffShift } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { PersonAvatar } from "@/components/person-avatar"
 
 type View = "ngay" | "thang" | "ds"
 const roleRank = (r: string) => STAFF_ROLES.indexOf(r) // Quản lý trước Lễ tân
@@ -27,9 +31,14 @@ function DayView() {
   const setDate = (d: string) => setParams((p) => (p.set("ngay", d), p), { replace: true })
   const [editing, setEditing] = useState<{ row: StaffShift | null; shift: string } | null>(null)
   const staff = live(m.db.staff)
-  const list = live(m.db.staffShifts)
+  /* Lọc ca trong ngày theo nhân viên (?nv=) */
+  const f = useUrlFilters(["nv"] as const)
+  const nv = f.get("nv")
+  const dayAll = live(m.db.staffShifts)
     .filter((x) => x.shift_date === date)
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
+  const list = dayAll.filter((x) => !nv || x.staff_id === nv)
+  const byStaff = countBy(dayAll, (x) => x.staff_id)
   const total = list.reduce((a, x) => a + shiftHours(x.start_time, x.end_time), 0)
 
   const open = (shift: string) => setEditing({ row: null, shift })
@@ -70,8 +79,28 @@ function DayView() {
         </div>
       </div>
 
+      {dayAll.length ? (
+        <FilterBar>
+          <FilterSelect
+            label="Lọc theo nhân viên"
+            allLabel="Mọi nhân viên"
+            value={nv}
+            onChange={(v) => f.set("nv", v)}
+            className="col-span-2 sm:col-auto sm:w-56"
+            options={staff
+              .slice()
+              .sort(byName)
+              .map((x) => ({ value: x.id, label: x.name, count: byStaff.get(x.id) ?? 0 }))}
+          />
+          <ClearFilters show={f.active} onClear={f.clear} />
+          <ResultCount show={f.active} count={list.length} unit="ca" className="col-span-2 sm:col-auto" />
+        </FilterBar>
+      ) : null}
+
       <Card className="overflow-hidden">
-        {list.length ? (
+        {dayAll.length && !list.length ? (
+          <NoMatch what="ca làm nào" onClear={f.clear} />
+        ) : list.length ? (
           <>
             <div className="hidden sm:block">
               <Table>
@@ -93,7 +122,12 @@ function DayView() {
                     const s = m.db.staff.find((y) => y.id === x.staff_id)
                     return (
                       <tr key={x.id} className="[&:last-child>td]:border-b-0">
-                        <Td className="font-medium">{s?.name ?? <span className="text-muted">(đã xoá)</span>}</Td>
+                        <Td className="font-medium">
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            {s ? <PersonAvatar name={s.name} seed={s.id} size={28} /> : null}
+                            <span className="truncate">{s?.name ?? <span className="text-muted">(đã xoá)</span>}</span>
+                          </span>
+                        </Td>
                         <Td>{s ? <Badge>{s.role}</Badge> : <span className="text-muted">—</span>}</Td>
                         <Td>{x.shift}</Td>
                         <Td className="whitespace-nowrap tabular-nums">
@@ -115,6 +149,7 @@ function DayView() {
                 const s = m.db.staff.find((y) => y.id === x.staff_id)
                 return (
                   <li key={x.id} className="flex items-start gap-3 px-4 py-3">
+                    {s ? <PersonAvatar name={s.name} seed={s.id} size={40} className="mt-0.5" /> : null}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{s?.name ?? "(đã xoá)"}</p>
                       <p className="truncate text-xs text-muted tabular-nums">
@@ -224,8 +259,13 @@ function MonthView() {
                 {rows.map(({ s, row, total }) => (
                   <tr key={s.id} className="[&:last-child>td]:border-b-0">
                     <td className="sticky left-0 z-10 border-b border-border bg-surface px-4 py-2">
-                      <span className="block max-w-24 truncate text-sm font-medium sm:max-w-36" title={s.name}>{s.name}</span>
-                      <span className="text-xs text-muted">{s.role}</span>
+                      <span className="flex items-center gap-2">
+                        <PersonAvatar name={s.name} seed={s.id} size={24} className="hidden sm:block" />
+                        <span className="min-w-0">
+                          <span className="block max-w-24 truncate text-sm font-medium sm:max-w-32" title={s.name}>{s.name}</span>
+                          <span className="text-xs text-muted">{s.role}</span>
+                        </span>
+                      </span>
                     </td>
                     <td className="border-b border-border px-3 py-2 text-right text-sm font-semibold tabular-nums">{hoursFmt(total)}</td>
                     {days.map((d) => {
@@ -259,30 +299,74 @@ function ListView() {
   const m = useM()
   const mut = useMutations()
   const [editing, setEditing] = useState<Staff | null | undefined>(undefined)
-  const list = live(m.db.staff).slice().sort(byName)
+  const { isAdmin } = useAuth()
+  /* Lọc danh sách: ?nvq= (tên, SĐT) &cv= (chức vụ) */
+  const f = useUrlFilters(["nvq", "cv"] as const)
+  const q = f.get("nvq")
+  const cv = f.get("cv")
+  const allStaff = live(m.db.staff).slice().sort(byName)
+  const roleCounts = countBy(allStaff, (x) => x.role)
+  const list = allStaff.filter((x) => (!cv || x.role === cv) && matches(q, x.name, x.phone))
+  const rateOf = (id?: string) => (id ? m.db.staffRates.find((x) => x.staff_id === id) : undefined)
+  const accOf = (id?: string) => (id ? m.db.payeeAccounts.find((x) => x.person_type === "staff" && x.person_id === id) : undefined)
   const roles = STAFF_ROLES.map((r) => ({ value: r, label: r }))
   if (editing?.role && !STAFF_ROLES.includes(editing.role)) roles.push({ value: editing.role, label: editing.role })
 
   const save = async (v: Values) => {
-    await mut.save(
+    const saved = await mut.save(
       "staff",
       { ...((editing ?? {}) as Record<string, unknown>), name: String(v.name), phone: String(v.phone ?? ""), role: String(v.role), meta: editing?.meta ?? {} },
       editing ? "Đã lưu nhân viên" : "Đã thêm nhân viên",
     )
+    if (!isAdmin) return
+    const id = String((saved as { id?: string }).id)
+    const old = rateOf(editing?.id)
+    const r = {
+      hourly_rate: Number(v.hourly_rate) || 0,
+      commission_new_pct: Math.min(100, Math.max(0, Number(v.commission_new_pct) || 0)),
+      commission_renew_pct: Math.min(100, Math.max(0, Number(v.commission_renew_pct) || 0)),
+    }
+    if (r.hourly_rate !== (Number(old?.hourly_rate) || 0) || r.commission_new_pct !== (Number(old?.commission_new_pct) || 0) || r.commission_renew_pct !== (Number(old?.commission_renew_pct) || 0))
+      await mut.setStaffRate(id, r, "")
+    const acc = cleanPayee(v)
+    const oldAcc = accOf(editing?.id)
+    const changed = acc.bank_code !== (oldAcc?.bank_code ?? "") || acc.account_no !== (oldAcc?.account_no ?? "") || acc.holder !== (oldAcc?.holder ?? "")
+    if (changed && (acc.account_no || oldAcc)) await mut.setPayee("staff", id, acc)
   }
 
   return (
     <div className="flex flex-col gap-4">
       <Toolbar>
-        <p className="text-sm text-muted">
-          <span className="font-medium text-foreground tabular-nums">{list.length}</span> nhân viên. Tên ở đây hiện trong ô Người lập phiếu, Người tư vấn.
-        </p>
+        <FilterBar className="sm:flex-1">
+          <SearchInput value={q} onChange={(v) => f.set("nvq", v)} placeholder="Tìm tên, SĐT…" className="col-span-2 sm:w-64 sm:shrink-0" />
+          <FilterSelect
+            label="Lọc theo chức vụ"
+            allLabel="Mọi chức vụ"
+            value={cv}
+            onChange={(v) => f.set("cv", v)}
+            className="col-span-2 sm:col-auto"
+            options={[...roleCounts.keys()].sort().map((x) => ({ value: x, label: x, count: roleCounts.get(x) }))}
+          />
+          <ClearFilters show={f.active} onClear={f.clear} />
+        </FilterBar>
         <Button variant="default" className="sm:ml-auto" onClick={() => setEditing(null)}>
           <Plus /> Thêm nhân viên
         </Button>
       </Toolbar>
+      <ResultCount
+        show={f.active}
+        count={list.length}
+        unit="nhân viên"
+        idle={
+          <>
+            <span className="font-medium text-foreground tabular-nums">{allStaff.length}</span> nhân viên. Tên ở đây hiện trong ô Người lập phiếu, Người tư vấn.
+          </>
+        }
+      />
       <Card className="overflow-hidden">
-        {list.length ? (
+        {allStaff.length && !list.length ? (
+          <NoMatch what="nhân viên nào" onClear={f.clear} />
+        ) : list.length ? (
           <>
             <div className="hidden sm:block">
               <Table>
@@ -291,6 +375,13 @@ function ListView() {
                     <Th>Họ tên</Th>
                     <Th>SĐT</Th>
                     <Th>Chức vụ</Th>
+                    {isAdmin ? (
+                      <>
+                        <Th align="right">Lương/giờ</Th>
+                        <Th align="right">HH mới</Th>
+                        <Th align="right">HH gia hạn</Th>
+                      </>
+                    ) : null}
                     <Th className="w-12">
                       <span className="sr-only">Thao tác</span>
                     </Th>
@@ -299,11 +390,23 @@ function ListView() {
                 <tbody>
                   {list.map((s) => (
                     <tr key={s.id} className="[&:last-child>td]:border-b-0">
-                      <Td className="font-medium">{s.name}</Td>
+                      <Td className="font-medium">
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <PersonAvatar name={s.name} seed={s.id} size={32} />
+                          <span className="truncate">{s.name}</span>
+                        </span>
+                      </Td>
                       <Td className="whitespace-nowrap tabular-nums">{s.phone ? phoneFmt(s.phone) : <span className="text-muted">—</span>}</Td>
                       <Td>
                         <Badge tone={s.role === "Quản lý" ? "primary" : "neutral"}>{s.role}</Badge>
                       </Td>
+                      {isAdmin ? (
+                        <>
+                          <Td align="right">{rateOf(s.id)?.hourly_rate ? money(Number(rateOf(s.id)?.hourly_rate)) : <span className="text-[var(--warning)]">Chưa đặt</span>}</Td>
+                          <Td align="right">{Number(rateOf(s.id)?.commission_new_pct) || 0}%</Td>
+                          <Td align="right">{Number(rateOf(s.id)?.commission_renew_pct) || 0}%</Td>
+                        </>
+                      ) : null}
                       <Td align="right">
                         <RowActions label={s.name} onEdit={() => setEditing(s)} onDelete={() => void mut.trash("staff", s.id, "nhân viên")} />
                       </Td>
@@ -315,9 +418,15 @@ function ListView() {
             <ul className="divide-y divide-border sm:hidden">
               {list.map((s) => (
                 <li key={s.id} className="flex items-center gap-3 px-4 py-3">
+                  <PersonAvatar name={s.name} seed={s.id} size={40} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{s.name}</p>
                     <p className="truncate text-xs text-muted tabular-nums">{s.phone ? phoneFmt(s.phone) : "Chưa có SĐT"}</p>
+                    {isAdmin ? (
+                      <p className="truncate text-xs text-muted tabular-nums">
+                        {rateOf(s.id)?.hourly_rate ? `${money(Number(rateOf(s.id)?.hourly_rate))}/giờ` : "Chưa đặt lương/giờ"} · HH {Number(rateOf(s.id)?.commission_new_pct) || 0}% / {Number(rateOf(s.id)?.commission_renew_pct) || 0}%
+                      </p>
+                    ) : null}
                   </div>
                   <Badge tone={s.role === "Quản lý" ? "primary" : "neutral"}>{s.role}</Badge>
                   <RowActions label={s.name} onEdit={() => setEditing(s)} onDelete={() => void mut.trash("staff", s.id, "nhân viên")} />
@@ -345,8 +454,24 @@ function ListView() {
           { key: "name", label: "Họ tên", required: true },
           { key: "phone", label: "SĐT", type: "tel", half: true },
           { key: "role", label: "Chức vụ", type: "select", half: true, options: roles },
+          ...(isAdmin
+            ? [
+                { key: "hourly_rate", label: "Lương/giờ (tính lương ở mục Tài chính)", type: "money" as const },
+                { key: "commission_new_pct", label: "Hoa hồng phiếu đăng ký mới (%)", type: "number" as const, half: true, hint: "% học phí đã thu của phiếu do người này tư vấn", advanced: true },
+                { key: "commission_renew_pct", label: "Hoa hồng phiếu gia hạn (%)", type: "number" as const, half: true, advanced: true },
+                ...PAYEE_FIELDS.map((f) => ({ ...f, advanced: true })),
+              ]
+            : []),
         ]}
-        initial={editing ? { name: editing.name, phone: editing.phone, role: editing.role } : { name: "", phone: "", role: "Lễ tân" }}
+        initial={{
+          ...(editing ? { name: editing.name, phone: editing.phone, role: editing.role } : { name: "", phone: "", role: "Lễ tân" }),
+          hourly_rate: Number(rateOf(editing?.id)?.hourly_rate) || 0,
+          commission_new_pct: Number(rateOf(editing?.id)?.commission_new_pct) || 0,
+          commission_renew_pct: Number(rateOf(editing?.id)?.commission_renew_pct) || 0,
+          bank_code: accOf(editing?.id)?.bank_code ?? "",
+          account_no: accOf(editing?.id)?.account_no ?? "",
+          holder: accOf(editing?.id)?.holder ?? "",
+        }}
         onSubmit={save}
         submitLabel={editing ? "Lưu nhân viên" : "Thêm nhân viên"}
       />

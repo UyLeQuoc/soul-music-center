@@ -415,3 +415,6 @@ enabled = true
 
 [functions.admin-users]
 verify_jwt = false
+
+[functions.post-stats]
+verify_jwt = false

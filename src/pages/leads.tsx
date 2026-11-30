@@ -1,24 +1,29 @@
-/* Học viên tiềm năng (vLead của app cũ): theo dõi khách tư vấn tới khi chốt, chuyển thành học viên. */
+/* Học viên tiềm năng (vLead của app cũ): theo dõi khách tư vấn tới khi chốt, chuyển thành học viên.
+   Dòng / thẻ chỉ để xem (tên, SĐT, môn, nguồn, trạng thái, ghi chú cuối) + Gọi · Zalo · ⋯;
+   bấm vào mở hồ sơ khách bên phải để đổi trạng thái, tư vấn, nguồn, hẹn, ghi chú. */
 import { useEffect, useMemo, useState } from "react"
-import { useNavigate, useSearchParams } from "react-router"
-import { toast } from "sonner"
-import { BellRing, Columns3, MoreHorizontal, Pencil, Phone, Plus, Table2, Trash2, UserPlus, UserX, Users } from "lucide-react"
+import { useSearchParams } from "react-router"
+import { BellRing, CalendarRange, CircleCheckBig, CircleX, Columns3, MessageCircle, PhoneMissed, Plus, Table2, Target, Users, UserX, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Card, EmptyState, SearchInput, StatCard, Subject, Toolbar } from "@/components/common"
+import { Badge, Card, DateRangePicker, EmptyState, SearchInput, StatCard, Subject, Table, Td, Th, Toolbar, Tr } from "@/components/common"
+import { ClearFilters, FilterBar, FilterSelect, ResultCount, countBy, useUrlFilters } from "@/components/filter-bar"
 import { FormDialog, type Values } from "@/components/form-dialog"
-import { DataTable, Pagination } from "@/components/reports/data-table"
+import { Pagination } from "@/components/reports/data-table"
+import { LeadQuickActions, firstPhone, lastNote } from "@/components/leads/contact"
 import { FollowUpBadge, LeadBoard } from "@/components/leads/kanban"
+import { LeadSheet } from "@/components/leads/lead-sheet"
+import { PlatformBadge, PlatformIcon } from "@/components/platform-icon"
 import { byUrgency, followUp } from "@/components/leads/follow-up"
 import { Segmented } from "@/components/schedule/shared"
+import { EnrollWizard } from "@/components/students/enroll-wizard"
 import { LEAD_STATUSES, SOURCES, SUBJECTS, subjectDot } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
-import { genCode, live, peopleOptions } from "@/lib/domain"
-import { matches, phoneFmt, today, vd } from "@/lib/format"
+import { live, peopleOptions } from "@/lib/domain"
+import { matches, phoneFmt, shiftDate, today, vd, vnCompare } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { Lead } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { PersonAvatar } from "@/components/person-avatar"
 
 const PAGE = 25
 const TONE: Record<string, "warning" | "success" | "danger" | undefined> = {
@@ -26,82 +31,36 @@ const TONE: Record<string, "warning" | "success" | "danger" | undefined> = {
   "Thành công": "success",
   "Không thành công": "danger",
 }
-const TEXT: Record<string, string> = {
-  "Chưa phản hồi": "text-[var(--warning)]",
-  "Đang tư vấn": "text-foreground",
-  "Thành công": "text-[var(--success)]",
-  "Không thành công": "text-[var(--error-strong)]",
-}
 const seqNum = (l: Lead) => Number(l.seq) || 0
 
-function StatusSelect({ lead, onChange, className }: { lead: Lead; onChange: (v: string) => void; className?: string }) {
-  return (
-    <Select value={lead.status} onValueChange={onChange}>
-      <SelectTrigger size="sm" className={cn("w-40 font-medium", TEXT[lead.status], className)} aria-label={`Trạng thái của ${lead.name}`}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {LEAD_STATUSES.map((s) => (
-          <SelectItem key={s} value={s}>
-            {s}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
-const NONE = "__none"
-const EMPTY_TONE = "border-[var(--warning)]/40 text-[var(--warning)]"
-
-/** Nguồn khách (nền tảng / kênh biết đến trung tâm), sửa ngay trên dòng. Chưa rõ thì tô vàng để nhắc. */
-function SourceSelect({ lead, onChange, className }: { lead: Lead; onChange: (v: string) => void; className?: string }) {
-  const opts = lead.source && !SOURCES.includes(lead.source) ? [...SOURCES, lead.source] : SOURCES
-  return (
-    <Select value={lead.source || NONE} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
-      <SelectTrigger size="sm" className={cn("w-36", !lead.source && EMPTY_TONE, className)} aria-label={`Nguồn của ${lead.name}`}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NONE}>Chưa rõ nguồn</SelectItem>
-        {opts.map((s) => (
-          <SelectItem key={s} value={s}>
-            {s}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
-/** Người tư vấn / chốt (nhân viên hoặc giáo viên), sửa ngay trên dòng. */
-function AdvisorSelect({ lead, options, onChange, className }: { lead: Lead; options: { value: string; label: string }[]; onChange: (v: string) => void; className?: string }) {
-  return (
-    <Select value={lead.advisor || NONE} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
-      <SelectTrigger size="sm" className={cn("w-40", !lead.advisor && EMPTY_TONE, className)} aria-label={`Người tư vấn của ${lead.name}`}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NONE}>Chưa có tư vấn</SelectItem>
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
+const STATUS_ICON: Record<string, LucideIcon> = {
+  "Chưa phản hồi": PhoneMissed,
+  "Đang tư vấn": MessageCircle,
+  "Thành công": CircleCheckBig,
+  "Không thành công": CircleX,
 }
 
 export default function LeadsPage() {
   const m = useM()
   const mut = useMutations()
-  const navigate = useNavigate()
   const [filter, setFilter] = useState("")
-  const [q, setQ] = useState("")
+  /* Bộ lọc trên URL: ?q= &nguon= (__none = chưa rõ) &mon= &tv= (người tư vấn) &tu=&den= (ngày liên hệ) */
+  const f = useUrlFilters(["q", "nguon", "mon", "tv", "tu", "den"] as const)
+  const q = f.get("q")
+  const setQ = (v: string) => f.set("q", v)
+  const nguon = f.get("nguon")
+  const monF = f.get("mon")
+  const tv = f.get("tv")
+  const isDay = (x: string) => /^\d{4}-\d{2}-\d{2}$/.test(x)
+  const rangeOn = isDay(f.get("tu")) && isDay(f.get("den"))
+  const tu = rangeOn ? f.get("tu") : ""
+  const den = rangeOn ? f.get("den") : ""
   const [page, setPage] = useState(1)
   const [edit, setEdit] = useState<Lead | "new" | null>(null)
-  const [converting, setConverting] = useState<string | null>(null)
+  /** Khách đang được đăng ký thành học viên (mở luồng Đăng ký học viên, điền sẵn từ khách) */
+  const [enrollLead, setEnrollLead] = useState<Lead | null>(null)
+  /** Khách đang mở hồ sơ (ô trượt phải) */
+  const [openId, setOpenId] = useState<string | null>(null)
   const [callback, setCallback] = useState(false)
   const [noAdvisor, setNoAdvisor] = useState(false)
   const [params, setParams] = useSearchParams()
@@ -110,39 +69,52 @@ export default function LeadsPage() {
   const setView = (v: "bang" | "cot") => setParams((p) => (p.set("xem", v), p), { replace: true })
 
   /* Link từ ô tìm nhanh: ?q=<tên> điền sẵn ô tìm, ?them=1 mở form thêm. Dùng xong thì gỡ. */
-  const qParam = params.get("q")
   const themParam = params.get("them")
   useEffect(() => {
-    if (qParam === null && !themParam) return
-    if (qParam !== null) {
-      setQ(qParam)
-      setFilter("")
-      setCallback(false)
-      setNoAdvisor(false)
-      setPage(1)
-    }
-    if (themParam) setEdit("new")
+    if (!themParam) return
+    setEdit("new")
     setParams(
       (p) => {
-        p.delete("q")
         p.delete("them")
         return p
       },
       { replace: true },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qParam, themParam])
+  }, [themParam])
+  useEffect(() => setPage(1), [q, nguon, monF, tv, tu, den])
 
   const all = live(m.db.leads)
   const won = all.filter((l) => l.status === "Thành công").length
   const dueCount = all.filter((l) => followUp(l)).length
   const noAdvisorCount = all.filter((l) => !l.advisor).length
-  const advisorOpts = (cur?: string) => peopleOptions(m, true, cur)
   /* Lọc chung cho cả hai chế độ xem (tìm + cần gọi lại); bảng lọc thêm theo trạng thái. */
   const searched = useMemo(
-    () => all.filter((l) => (!callback || followUp(l)) && (!noAdvisor || !l.advisor) && matches(q, l.name, l.phone, l.parent, l.subject, l.advisor, l.source, l.note)),
-    [all, callback, noAdvisor, q],
+    () =>
+      all.filter(
+        (l) =>
+          (!callback || followUp(l)) &&
+          (!noAdvisor || !l.advisor) &&
+          (!nguon || (nguon === "__none" ? !l.source : l.source === nguon)) &&
+          (!monF || l.subject === monF) &&
+          (!tv || l.advisor === tv) &&
+          (!rangeOn || (!!l.contact_date && l.contact_date >= tu && l.contact_date <= den)) &&
+          matches(q, l.name, l.phone, l.parent, l.subject, l.advisor, l.source, l.note),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, callback, noAdvisor, q, nguon, monF, tv, rangeOn, tu, den],
   )
+  const sourceCounts = countBy(all, (l) => l.source || "__none")
+  const subjectCounts = countBy(all, (l) => l.subject)
+  const advisorCounts = countBy(all.filter((l) => l.advisor), (l) => l.advisor)
+  const anyFilter = f.active || callback || noAdvisor || !!filter
+  const clearAll = () => {
+    f.clear()
+    setCallback(false)
+    setNoAdvisor(false)
+    setFilter("")
+    setPage(1)
+  }
   const rows = useMemo(() => searched.filter((l) => !filter || l.status === filter).sort(byUrgency), [searched, filter])
   const pages = Math.max(1, Math.ceil(rows.length / PAGE))
   const cur = Math.min(page, pages)
@@ -154,63 +126,17 @@ export default function LeadsPage() {
       ...(status === "Thành công" && !l.converted_date ? { converted_date: today() } : {}),
     })
 
-  const toStudent = async (l: Lead) => {
-    setConverting(l.id)
-    try {
-      const id = crypto.randomUUID()
-      const base = { id, name: l.name, subject: l.subject && SUBJECTS.includes(l.subject) && l.subject !== "Khác" ? l.subject : "Piano nhóm", reg_year: new Date().getFullYear() }
-      await mut.save("students", {
-        ...base,
-        phone: l.phone,
-        parent: l.parent,
-        level: "Basics",
-        package_sessions: 8,
-        package_fee: 0,
-        opening_balance: 0,
-        code: genCode(base, m.db.students),
-        code_manual: false,
-        lead_id: l.id,
-        source: l.source ?? "",
-        meta: {},
-      })
-      await mut.patch("leads", l.id, { status: "Thành công", converted: true, converted_date: l.converted_date ?? today() })
-      toast.success(`Đã thêm ${l.name} vào Học viên, nhớ nhập học phí gói`, { action: { label: "Mở Học viên", onClick: () => navigate("/hoc-vien") } })
-    } finally {
-      setConverting(null)
-    }
+  /* Chuyển thành học viên = mở luồng Đăng ký học viên (hồ sơ → xếp lớp → phiếu), điền sẵn từ khách. */
+  const toStudent = (l: Lead) => setEnrollLead(l)
+
+  const actions = {
+    onEdit: (l: Lead) => setEdit(l),
+    onConvert: (l: Lead) => toStudent(l),
+    onTrash: (l: Lead) => {
+      setOpenId(null)
+      void mut.trash("leads", l.id, "học viên tiềm năng")
+    },
   }
-
-  const ConvertButton = ({ l }: { l: Lead }) =>
-    l.status === "Thành công" && !l.converted ? (
-      <Button size="sm" isLoading={converting === l.id} onClick={() => void toStudent(l)}>
-        {converting === l.id ? null : <UserPlus />} Chuyển thành học viên
-      </Button>
-    ) : null
-
-  const RowMenu = ({ l }: { l: Lead }) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={`Thao tác với ${l.name}`}>
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        {l.phone ? (
-          <DropdownMenuItem asChild>
-            <a href={`tel:${l.phone.split(",")[0].replace(/\s/g, "")}`}>
-              <Phone /> Gọi {phoneFmt(l.phone.split(",")[0])}
-            </a>
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem onSelect={() => setEdit(l)}>
-          <Pencil /> Sửa thông tin
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onSelect={() => void mut.trash("leads", l.id, "học viên tiềm năng")}>
-          <Trash2 /> Xoá
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
 
   const editing = edit && edit !== "new" ? edit : null
   const nextSeq = () => String(Math.max(0, ...all.map(seqNum)) + 1).padStart(2, "0")
@@ -224,6 +150,7 @@ export default function LeadsPage() {
             label={s}
             value={all.filter((l) => l.status === s).length}
             tone={TONE[s]}
+            icon={STATUS_ICON[s]}
             active={filter === s}
             onClick={() => {
               setFilter(filter === s ? "" : s)
@@ -233,7 +160,7 @@ export default function LeadsPage() {
           />
         ))}
         <div className="col-span-2 lg:col-span-1">
-          <StatCard label="Tổng · tỉ lệ chốt" value={`${all.length} · ${all.length ? Math.round((won * 100) / all.length) : 0}%`} sub={filter ? `Đang lọc: ${filter}. Bấm lại ô để bỏ lọc.` : "Bấm vào ô trạng thái để lọc"} />
+          <StatCard icon={Target} label="Tổng · tỉ lệ chốt" value={`${all.length} · ${all.length ? Math.round((won * 100) / all.length) : 0}%`} sub={filter ? `Đang lọc: ${filter}. Bấm lại ô để bỏ lọc.` : "Bấm vào ô trạng thái để lọc"} />
         </div>
       </div>
 
@@ -248,19 +175,46 @@ export default function LeadsPage() {
               { value: "cot", label: <span className="flex items-center gap-1.5"><Columns3 className="size-4" aria-hidden />Cột</span> },
             ]}
           />
-          <SearchInput
-            value={q}
-            onChange={(v) => {
-              setQ(v)
-              setPage(1)
-            }}
-            placeholder="Tìm tên, SĐT…"
-            className="sm:w-80"
-          />
+          <SearchInput value={q} onChange={setQ} placeholder="Tìm tên, SĐT, ghi chú…" className="sm:w-80" />
           <Button variant="default" className="sm:ml-auto" onClick={() => setEdit("new")}>
             <Plus /> Thêm học viên tiềm năng
           </Button>
         </Toolbar>
+        <FilterBar>
+          <FilterSelect
+            label="Lọc theo nguồn"
+            allLabel="Mọi nguồn"
+            value={nguon}
+            onChange={(v) => f.set("nguon", v)}
+            options={[
+              ...SOURCES.filter((x) => sourceCounts.has(x) || x === nguon).map((x) => ({ value: x, label: x, count: sourceCounts.get(x) ?? 0, icon: <PlatformIcon name={x} /> })),
+              { value: "__none", label: "Chưa rõ nguồn", count: sourceCounts.get("__none") ?? 0, icon: <PlatformIcon name={null} /> },
+            ]}
+          />
+          <FilterSelect
+            label="Lọc theo môn quan tâm"
+            allLabel="Mọi môn"
+            value={monF}
+            onChange={(v) => f.set("mon", v)}
+            options={[...subjectCounts.keys()].filter(Boolean).sort(vnCompare).map((x) => ({ value: x, label: x, count: subjectCounts.get(x) }))}
+          />
+          <FilterSelect
+            label="Lọc theo người tư vấn"
+            allLabel="Mọi người tư vấn"
+            value={tv}
+            onChange={(v) => f.set("tv", v)}
+            className="col-span-2 sm:col-auto sm:w-44"
+            options={[...advisorCounts.keys()].sort(vnCompare).map((x) => ({ value: x, label: x, count: advisorCounts.get(x) }))}
+          />
+          {rangeOn ? (
+            <DateRangePicker from={tu} to={den} onChange={(a, b) => f.setMany({ tu: a, den: b })} className="col-span-2 sm:min-w-56" />
+          ) : (
+            <Button variant="outline" className="col-span-2 sm:col-auto" onClick={() => f.setMany({ tu: shiftDate(today(), -29), den: today() })}>
+              <CalendarRange /> Ngày liên hệ
+            </Button>
+          )}
+          <ClearFilters show={anyFilter} onClear={clearAll} />
+        </FilterBar>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -292,6 +246,7 @@ export default function LeadsPage() {
             <UserX className="size-4" aria-hidden />
             Chưa có người tư vấn <span className="tabular-nums">({noAdvisorCount})</span>
           </button>
+          <ResultCount show={anyFilter} count={view === "cot" ? searched.length : rows.length} unit="khách" className="sm:ml-1" />
         </div>
       </div>
 
@@ -300,10 +255,8 @@ export default function LeadsPage() {
           <LeadBoard
             leads={searched}
             onStatus={setStatus}
-            onEdit={(l) => setEdit(l)}
-            onTrash={(l) => void mut.trash("leads", l.id, "học viên tiềm năng")}
-            onConvert={(l) => void toStudent(l)}
-            converting={converting}
+            onOpen={(l) => setOpenId(l.id)}
+            {...actions}
             onShowAll={(st) => {
               setFilter(st)
               setPage(1)
@@ -316,17 +269,7 @@ export default function LeadsPage() {
               icon={callback ? BellRing : Users}
               title={callback ? "Không có khách nào cần gọi lại" : noAdvisor ? "Khách nào cũng đã có người tư vấn" : "Không có học viên tiềm năng nào khớp"}
               description={callback ? "Khách có ngày hẹn tới hôm nay hoặc đã qua sẽ hiện ở đây." : "Thử từ khoá khác."}
-              action={
-                <Button
-                  onClick={() => {
-                    setQ("")
-                    setCallback(false)
-                    setNoAdvisor(false)
-                  }}
-                >
-                  Xoá lọc
-                </Button>
-              }
+              action={<Button onClick={clearAll}>Xoá lọc</Button>}
             />
           </Card>
         )
@@ -335,85 +278,82 @@ export default function LeadsPage() {
       <Card className={cn("overflow-hidden", view === "cot" && "hidden")}>
         {rows.length ? (
           <>
-            <DataTable
-              rows={shown}
-              rowKey={(l) => l.id}
-              cols={[
-                { key: "d", head: "Ngày", cell: (l) => (l.contact_date ? vd(l.contact_date) : <span className="text-muted">—</span>), className: "hidden whitespace-nowrap 2xl:table-cell" },
-                {
-                  key: "n",
-                  head: "Học viên",
-                  cell: (l) => (
-                    <div className="min-w-0">
-                      <p className="max-w-52 truncate font-medium" title={l.name}>{l.name}</p>
-                      {l.phone || l.parent ? (
-                        <p className="max-w-52 truncate text-xs text-muted tabular-nums">{[l.phone ? phoneFmt(l.phone) : "", l.parent ? `PH: ${l.parent}` : ""].filter(Boolean).join(" · ")}</p>
-                      ) : null}
-                    </div>
-                  ),
-                },
-                { key: "s", head: "Môn", cell: (l) => <Subject name={l.subject} className="whitespace-nowrap" />, className: "hidden xl:table-cell" },
-                { key: "src", head: "Nguồn", cell: (l) => <SourceSelect lead={l} onChange={(v) => void mut.patch("leads", l.id, { source: v })} /> },
-                { key: "a", head: "Tư vấn", cell: (l) => <AdvisorSelect lead={l} options={advisorOpts(l.advisor)} onChange={(v) => void mut.patch("leads", l.id, { advisor: v })} /> },
-                { key: "st", head: "Trạng thái", cell: (l) => <StatusSelect lead={l} onChange={(v) => setStatus(l, v)} /> },
-                {
-                  key: "h",
-                  head: "Hẹn",
-                  cell: (l) =>
-                    followUp(l) ? (
-                      <div className="flex flex-col items-start gap-0.5">
-                        <FollowUpBadge l={l} />
-                        <span className="text-xs text-muted tabular-nums">{vd(l.follow_up_date)}</span>
-                      </div>
-                    ) : l.follow_up_date ? (
-                      vd(l.follow_up_date)
-                    ) : (
-                      <span className="text-muted">—</span>
-                    ),
-                  className: "whitespace-nowrap",
-                },
-                { key: "o", head: "Ghi chú", cell: (l) => (l.note ? <span className="line-clamp-1 max-w-48 text-muted" title={l.note}>{l.note}</span> : <span className="text-muted">—</span>), className: "hidden 2xl:table-cell" },
-                {
-                  key: "x",
-                  head: <span className="sr-only">Thao tác</span>,
-                  cell: (l) => (
-                    <div className="flex items-center justify-end gap-1">
-                      <ConvertButton l={l} />
-                      <RowMenu l={l} />
-                    </div>
-                  ),
-                  align: "right",
-                },
-              ]}
-              mobile={(l) => (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{l.name}</p>
-                      <p className="mt-0.5 text-xs text-pretty text-muted">
-                        <span className={cn("mr-1.5 inline-block size-2 rounded-full align-middle", subjectDot(l.subject))} aria-hidden />
-                        {[l.subject || "—", l.phone ? phoneFmt(l.phone) : "", l.parent ? `PH: ${l.parent}` : ""].filter(Boolean).join(" · ")}
-                      </p>
-                      {l.follow_up_date ? <p className="mt-0.5 text-xs text-muted">Hẹn {vd(l.follow_up_date)}</p> : null}
-                      {followUp(l) ? (
-                        <div className="mt-1">
-                          <FollowUpBadge l={l} />
+            <Table className="hidden sm:block">
+              <thead>
+                <tr>
+                  <Th className="hidden 2xl:table-cell">Ngày</Th>
+                  <Th>Học viên</Th>
+                  <Th className="hidden xl:table-cell">Môn</Th>
+                  <Th>Nguồn</Th>
+                  <Th>Trạng thái</Th>
+                  <Th className="hidden lg:table-cell">Ghi chú</Th>
+                  <Th className="w-32">
+                    <span className="sr-only">Thao tác</span>
+                  </Th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((l) => (
+                  <Tr key={l.id} className="group cursor-pointer" onClick={() => setOpenId(l.id)}>
+                    <Td className="hidden whitespace-nowrap tabular-nums 2xl:table-cell">{l.contact_date ? vd(l.contact_date) : <span className="text-muted">—</span>}</Td>
+                    <Td className="w-full max-w-0 min-w-52">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <PersonAvatar name={l.name} seed={l.id} size={32} />
+                        <div className="min-w-0">
+                          <button type="button" onClick={(e) => (e.stopPropagation(), setOpenId(l.id))} className="-my-1 block max-w-full cursor-pointer py-1 text-left text-pretty break-words font-medium hover:underline" title={l.name}>
+                            {l.name}
+                          </button>
+                          {l.phone || l.parent ? (
+                            <p className="truncate text-xs text-muted tabular-nums">{[l.phone ? phoneFmt(firstPhone(l.phone)) : "", l.parent ? `PH: ${l.parent}` : ""].filter(Boolean).join(" · ")}</p>
+                          ) : null}
                         </div>
-                      ) : null}
+                      </div>
+                    </Td>
+                    <Td className="hidden whitespace-nowrap xl:table-cell">
+                      <Subject name={l.subject} />
+                    </Td>
+                    <Td>
+                      <PlatformBadge name={l.source} />
+                    </Td>
+                    <Td>
+                      <div className="flex flex-col items-start gap-1">
+                        <Badge tone={TONE[l.status]}>{l.status}</Badge>
+                        <FollowUpBadge l={l} />
+                      </div>
+                    </Td>
+                    <Td className="hidden max-w-64 lg:table-cell">
+                      {lastNote(l.note) ? <span className="line-clamp-2 text-xs text-pretty text-muted">{lastNote(l.note)}</span> : <span className="text-muted">—</span>}
+                    </Td>
+                    <Td align="right">
+                      <LeadQuickActions l={l} a={actions} className="justify-end" />
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+            <ul className="divide-y divide-border sm:hidden">
+              {shown.map((l) => (
+                <li key={l.id} className="group flex cursor-pointer items-start gap-3 px-4 py-3" onClick={() => setOpenId(l.id)}>
+                  <PersonAvatar name={l.name} seed={l.id} size={40} className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <button type="button" onClick={(e) => (e.stopPropagation(), setOpenId(l.id))} className="-my-1 block max-w-full cursor-pointer py-1 text-left text-pretty break-words text-sm font-medium">
+                      {l.name}
+                    </button>
+                    <p className="mt-0.5 text-xs text-pretty text-muted">
+                      <span className={cn("mr-1.5 inline-block size-2 rounded-full align-middle", subjectDot(l.subject))} aria-hidden />
+                      {[l.subject || "—", l.phone ? phoneFmt(firstPhone(l.phone)) : ""].filter(Boolean).join(" · ")}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <Badge tone={TONE[l.status]}>{l.status}</Badge>
+                      <PlatformBadge name={l.source} className="h-5 px-1.5" />
+                      <FollowUpBadge l={l} />
                     </div>
-                    <RowMenu l={l} />
+                    {lastNote(l.note) ? <p className="mt-1 line-clamp-2 text-xs text-pretty text-foreground/75">{lastNote(l.note)}</p> : null}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusSelect lead={l} onChange={(v) => setStatus(l, v)} className="h-10 w-full" />
-                    <div className="grid w-full grid-cols-2 gap-2">
-                      <SourceSelect lead={l} onChange={(v) => void mut.patch("leads", l.id, { source: v })} className="h-10 w-full" />
-                      <AdvisorSelect lead={l} options={advisorOpts(l.advisor)} onChange={(v) => void mut.patch("leads", l.id, { advisor: v })} className="h-10 w-full" />
-                    </div>
-                    <ConvertButton l={l} />
-                  </div>
-                </div>
-              )}
-            />
+                  <LeadQuickActions l={l} a={actions} className="-mr-2" />
+                </li>
+              ))}
+            </ul>
             <Pagination page={cur} pageSize={PAGE} total={rows.length} onPage={setPage} unit="học viên tiềm năng" />
           </>
         ) : (
@@ -423,16 +363,7 @@ export default function LeadsPage() {
             description={all.length ? "Thử từ khoá khác hoặc bỏ lọc trạng thái." : "Thêm người đang được tư vấn để theo dõi tới khi chốt."}
             action={
               all.length ? (
-                <Button
-                  onClick={() => {
-                    setQ("")
-                    setFilter("")
-                    setCallback(false)
-                    setNoAdvisor(false)
-                  }}
-                >
-                  Xoá lọc
-                </Button>
+                <Button onClick={clearAll}>Xoá lọc</Button>
               ) : (
                 <Button variant="default" onClick={() => setEdit("new")}>
                   <Plus /> Thêm học viên tiềm năng
@@ -458,11 +389,11 @@ export default function LeadsPage() {
           { key: "parent", label: "Tên phụ huynh", half: true, placeholder: "Nếu có" },
           { key: "subject", label: "Môn quan tâm", type: "select", half: true, options: SUBJECTS.map((s) => ({ value: s, label: s })) },
           { key: "status", label: "Trạng thái", type: "select", half: true, options: LEAD_STATUSES.map((s) => ({ value: s, label: s })) },
-          { key: "source", label: "Nguồn", type: "select", half: true, allowEmpty: "Chưa rõ", options: (editing?.source && !SOURCES.includes(editing.source) ? [...SOURCES, editing.source] : SOURCES).map((x) => ({ value: x, label: x })), hint: "Nền tảng, kênh biết đến trung tâm" },
+          { key: "source", label: "Nguồn", type: "select", half: true, allowEmpty: "Chưa rõ", options: (editing?.source && !SOURCES.includes(editing.source) ? [...SOURCES, editing.source] : SOURCES).map((x) => ({ value: x, label: x, icon: <PlatformIcon name={x} /> })), hint: "Nền tảng, kênh biết đến trung tâm" },
           { key: "advisor", label: "Người tư vấn, chốt", type: "select", half: true, allowEmpty: "Chưa chọn", options: peopleOptions(m, true, editing?.advisor), hint: "Nhân viên hoặc giáo viên" },
-          { key: "contact_date", label: "Ngày liên hệ", type: "date", half: true },
           { key: "follow_up_date", label: "Hẹn gọi lại, học thử", type: "date", half: true },
-          { key: "note", label: "Ghi chú", type: "textarea", placeholder: "Lý do chưa đăng ký, đã học thử…" },
+          { key: "contact_date", label: "Ngày liên hệ", type: "date", half: true, advanced: true },
+          { key: "note", label: "Ghi chú", type: "textarea", placeholder: "Lý do chưa đăng ký, đã học thử…", advanced: true },
         ]}
         onSubmit={async (v: Values) => {
           const status = String(v.status || "Chưa phản hồi")
@@ -484,6 +415,8 @@ export default function LeadsPage() {
           if (!editing) setPage(1)
         }}
       />
+      <EnrollWizard open={!!enrollLead} onOpenChange={(o) => !o && setEnrollLead(null)} lead={enrollLead} />
+      <LeadSheet id={openId} onOpenChange={(o) => !o && setOpenId(null)} onStatus={setStatus} actions={actions} />
     </div>
   )
 }

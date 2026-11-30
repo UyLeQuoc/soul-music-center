@@ -47,7 +47,9 @@ Deno.serve(async (req) => {
     const password = String(body.password ?? "")
     const fullName = String(body.full_name ?? "").trim()
     const role = body.role === "admin" ? "admin" : "staff"
+    const branchIds = Array.isArray(body.branch_ids) ? (body.branch_ids as unknown[]).map(String) : []
     if (!/^\S+@\S+\.\S+$/.test(email)) return json({ error: "Email không hợp lệ" }, 400)
+    if (role === "staff" && !branchIds.length) return json({ error: "Chọn ít nhất một chi nhánh cho nhân viên" }, 400)
     if (password.length < 8) return json({ error: "Mật khẩu cần ít nhất 8 ký tự" }, 400)
     const { data, error } = await admin.auth.admin.createUser({
       email,
@@ -61,7 +63,7 @@ Deno.serve(async (req) => {
       return json({ error: msg }, 400)
     }
     // Trigger tạo profile có thể chạy trước khi app_metadata được ghi: đặt vai trò, họ tên trực tiếp.
-    await admin.from("profiles").update({ role, full_name: fullName, email }).eq("id", data.user.id)
+    await admin.from("profiles").update({ role, full_name: fullName, email, branch_ids: branchIds }).eq("id", data.user.id)
     return json({ id: data.user.id })
   }
 
@@ -73,6 +75,7 @@ Deno.serve(async (req) => {
     if (typeof body.full_name === "string") patch.full_name = body.full_name.trim()
     if (body.role === "admin" || body.role === "staff") patch.role = body.role
     if (typeof body.active === "boolean") patch.active = body.active
+    if (Array.isArray(body.branch_ids)) patch.branch_ids = (body.branch_ids as unknown[]).map(String)
     if ((patch.role === "staff" || patch.active === false) && (await wouldRemoveLastAdmin(id)))
       return json({ error: "Cần giữ ít nhất một quản trị viên đang hoạt động" }, 400)
     if (typeof body.email === "string" && body.email.trim()) {

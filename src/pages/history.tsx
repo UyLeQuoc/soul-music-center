@@ -4,12 +4,14 @@ import { useInfiniteQuery } from "@tanstack/react-query"
 import { History, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Badge, Card, EmptyState } from "@/components/common"
-import { vd } from "@/lib/format"
+import { Badge, Card, DateRangePicker, EmptyState, SearchInput } from "@/components/common"
+import { useBranch } from "@/lib/branch"
+import { matches, shiftDate, today, vd } from "@/lib/format"
 import { FIELD_LABEL, HIDDEN_FIELDS, TABLE_LABEL, fieldValue, rowLabel } from "@/lib/labels"
 import { useM } from "@/lib/model-context"
 import { supabase } from "@/lib/supabase"
 import type { AuditEntry } from "@/lib/types"
+import { PersonAvatar } from "@/components/person-avatar"
 
 const PAGE = 50
 const ACTION: Record<AuditEntry["action"], { label: string; tone: "success" | "neutral" | "danger" | "primary" | "warning" }> = {
@@ -32,26 +34,65 @@ function changes(e: AuditEntry) {
 
 export default function HistoryPage() {
   const m = useM()
+  const { branchId } = useBranch()
   const [table, setTable] = useState("all")
+  const [actor, setActor] = useState("all")
+  const [from, setFrom] = useState(shiftDate(today(), -29))
+  const [to, setTo] = useState(today())
+  const [search, setSearch] = useState("")
   const q = useInfiniteQuery({
-    queryKey: ["audit", table],
+    queryKey: ["audit", branchId, table, actor, from, to],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
-      let req = supabase.from("audit_log").select("*").order("at", { ascending: false }).range(pageParam, pageParam + PAGE - 1)
+      let req = supabase
+        .from("audit_log")
+        .select("*")
+        .or(`branch_id.eq.${branchId},branch_id.is.null`)
+        .gte("at", `${from}T00:00:00+07:00`)
+        .lte("at", `${to}T23:59:59+07:00`)
+        .order("at", { ascending: false })
+        .range(pageParam, pageParam + PAGE - 1)
       if (table !== "all") req = req.eq("table_name", table)
+      if (actor !== "all") req = req.eq("actor_name", actor)
       const { data, error } = await req
       if (error) throw error
       return data as AuditEntry[]
     },
     getNextPageParam: (last, all) => (last.length < PAGE ? undefined : all.length * PAGE),
   })
-  const rows = q.data?.pages.flat() ?? []
+  const all = q.data?.pages.flat() ?? []
+  const rows = search ? all.filter((e) => matches(search, e.actor_name, rowLabel(m, e.table_name, e.new_data ?? e.old_data), TABLE_LABEL[e.table_name])) : all
+  const people = [...new Set(m.db.profiles.map((p) => p.full_name || p.email).concat(["Hệ thống"]))]
+  /** Cùng seed với avatar ở Tài khoản (id hồ sơ) để một người luôn một gương mặt */
+  const actorSeed = new Map(m.db.profiles.map((p) => [p.full_name || p.email, p.id]))
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+        <SearchInput value={search} onChange={setSearch} placeholder="Tìm tên học viên, người sửa…" className="lg:w-72" />
+        <DateRangePicker
+          from={from}
+          to={to}
+          onChange={(a, b) => {
+            setFrom(a)
+            setTo(b)
+          }}
+        />
+        <Select value={actor} onValueChange={setActor}>
+          <SelectTrigger className="w-full lg:w-52" aria-label="Lọc theo người sửa">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Mọi người</SelectItem>
+            {people.map((n) => (
+              <SelectItem key={n} value={n}>
+                {n}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={table} onValueChange={setTable}>
-          <SelectTrigger className="w-full sm:w-56" aria-label="Lọc theo loại dữ liệu">
+          <SelectTrigger className="w-full lg:w-52" aria-label="Lọc theo loại dữ liệu">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -63,7 +104,7 @@ export default function HistoryPage() {
             ))}
           </SelectContent>
         </Select>
-        <Button variant="ghost" onClick={() => void q.refetch()} className="sm:ml-auto">
+        <Button variant="ghost" onClick={() => void q.refetch()} className="lg:ml-auto">
           <RefreshCw /> Tải lại
         </Button>
       </div>
@@ -83,10 +124,13 @@ export default function HistoryPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                      <span className="font-medium">{e.actor_name || "Hệ thống"}</span>
+                      <span className="inline-flex items-center gap-2 font-medium">
+                        <PersonAvatar name={e.actor_name || "Hệ thống"} seed={actorSeed.get(e.actor_name ?? "") ?? e.actor_name ?? "system"} size={24} />
+                        {e.actor_name || "Hệ thống"}
+                      </span>
                       <Badge tone={a.tone}>{a.label}</Badge>
                       <span className="text-muted">{TABLE_LABEL[e.table_name] ?? e.table_name}</span>
-                      <span className="min-w-0 truncate font-medium">{rowLabel(m, e.table_name, e.new_data ?? e.old_data)}</span>
+                      <span className="min-w-0 font-medium break-words">{rowLabel(m, e.table_name, e.new_data ?? e.old_data)}</span>
                     </p>
                     {e.table_name === "attendance_marks" && e.action !== "delete" ? (
                       <p className="mt-1 text-xs text-muted">
@@ -109,7 +153,7 @@ export default function HistoryPage() {
             })}
           </ol>
         ) : (
-          <EmptyState icon={History} title="Chưa có thay đổi nào" description="Mỗi lần ai đó thêm, sửa, xoá dữ liệu sẽ hiện ở đây." />
+          <EmptyState icon={History} title={all.length ? "Không có thay đổi nào khớp bộ lọc" : "Chưa có thay đổi nào trong khoảng này"} description="Đổi khoảng ngày, người sửa hoặc loại dữ liệu để xem thêm." />
         )}
         {q.hasNextPage ? (
           <div className="border-t border-border px-4 py-3 text-center sm:px-5">

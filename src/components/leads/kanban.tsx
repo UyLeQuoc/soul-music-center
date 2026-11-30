@@ -1,23 +1,18 @@
 /* Tiềm năng dạng cột theo trạng thái (quy ước CRM): hai cột đang theo (Chưa phản hồi, Đang tư vấn) ở trước,
    khách đã chốt / không thành tách sang cột "Đã đóng" gọn bên phải. Kéo thẻ sang cột khác để đổi trạng thái;
-   trên màn cảm ứng đổi trong menu ⋯ của thẻ. Bảng cuộn ngang trong khung của nó, trang không cuộn ngang. */
+   bấm thẻ mở hồ sơ khách (đổi trạng thái ở đó, dùng được trên màn cảm ứng). Thẻ chỉ có Gọi · Zalo · ⋯.
+   Bảng cuộn ngang trong khung của nó, trang không cuộn ngang. */
 import { useState, type DragEvent, type ReactNode } from "react"
-import { Check, MoreHorizontal, Pencil, Phone, Trash2, UserPlus } from "lucide-react"
+import { UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Badge, Subject } from "@/components/common"
-import { LEAD_STATUSES } from "@/lib/constants"
+import { PlatformBadge } from "@/components/platform-icon"
 import { phoneFmt, vd } from "@/lib/format"
 import type { Lead } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { byUrgency, followUp } from "./follow-up"
+import { LeadQuickActions, firstPhone, lastNote, type LeadActions } from "./contact"
+import { PersonAvatar } from "@/components/person-avatar"
 
 export function FollowUpBadge({ l, withDate }: { l: Lead; withDate?: boolean }) {
   const f = followUp(l)
@@ -33,58 +28,10 @@ const DOT: Record<string, string> = {
   "Không thành công": "bg-[var(--error)]",
 }
 
-interface Handlers {
+interface Handlers extends LeadActions {
   onStatus: (l: Lead, status: string) => void
-  onEdit: (l: Lead) => void
-  onTrash: (l: Lead) => void
-  onConvert: (l: Lead) => void
-  converting: string | null
-}
-
-function CardMenu({ l, h }: { l: Lead; h: Handlers }) {
-  const phone = l.phone.split(",")[0].trim()
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1 shrink-0" aria-label={`Thao tác với ${l.name}`}>
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="text-xs text-muted">Chuyển sang</DropdownMenuLabel>
-        {LEAD_STATUSES.map((s) => (
-          <DropdownMenuItem key={s} disabled={s === l.status} onSelect={() => h.onStatus(l, s)}>
-            <span className={cn("size-2 shrink-0 rounded-full", DOT[s])} aria-hidden />
-            <span className="flex-1">{s}</span>
-            {s === l.status ? <Check className="size-4" /> : null}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        {phone ? (
-          <DropdownMenuItem asChild>
-            <a href={`tel:${phone.replace(/\s/g, "")}`}>
-              <Phone /> Gọi {phoneFmt(phone)}
-            </a>
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem onSelect={() => h.onEdit(l)}>
-          <Pencil /> Sửa thông tin
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onSelect={() => h.onTrash(l)}>
-          <Trash2 /> Xoá
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function ConvertButton({ l, h, className }: { l: Lead; h: Handlers; className?: string }) {
-  if (l.status !== "Thành công" || l.converted) return null
-  return (
-    <Button size="sm" className={className} isLoading={h.converting === l.id} onClick={() => h.onConvert(l)}>
-      {h.converting === l.id ? null : <UserPlus />} Chuyển thành học viên
-    </Button>
-  )
+  /** Bấm thẻ: mở hồ sơ khách */
+  onOpen: (l: Lead) => void
 }
 
 function LeadCard({ l, h, compact, dragging, onDragStart, onDragEnd }: {
@@ -95,33 +42,40 @@ function LeadCard({ l, h, compact, dragging, onDragStart, onDragEnd }: {
   onDragStart: (e: DragEvent) => void
   onDragEnd: () => void
 }) {
-  const meta = [l.phone ? phoneFmt(l.phone.split(",")[0]) : "", l.advisor ? `Tư vấn: ${l.advisor}` : ""].filter(Boolean).join(" · ")
+  const note = lastNote(l.note)
   return (
     <article
       draggable
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
+      onClick={() => h.onOpen(l)}
       className={cn(
-        "flex cursor-grab flex-col gap-1.5 rounded-xl border border-border bg-surface p-3 transition-[translate,border-color,opacity] duration-150 hover:-translate-y-0.5 hover:border-border-strong active:cursor-grabbing motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+        "group relative flex cursor-pointer flex-col gap-1.5 rounded-xl border border-border bg-surface p-3 transition-[border-color,opacity,background-color] duration-150 hover:border-border-strong active:cursor-grabbing",
         dragging && "opacity-40",
       )}
     >
       <div className="flex items-start gap-2">
+        <PersonAvatar name={l.name} seed={l.id} size={compact ? 24 : 30} className="mt-0.5" />
         <div className="min-w-0 flex-1">
-          <button type="button" onClick={() => h.onEdit(l)} className="-my-1 block max-w-full cursor-pointer truncate py-1 text-left text-sm font-medium hover:underline" title={l.name}>
+          <button type="button" onClick={(e) => (e.stopPropagation(), h.onOpen(l))} className="-my-1 block max-w-full cursor-pointer py-1 text-left text-pretty break-words text-sm font-medium hover:underline" title={l.name}>
             {l.name}
           </button>
-          {l.parent && !compact ? <p className="truncate text-xs text-muted">PH: {l.parent}</p> : null}
+          {l.phone && !compact ? <p className="truncate text-xs text-muted tabular-nums">{phoneFmt(firstPhone(l.phone))}</p> : null}
         </div>
-        <CardMenu l={l} h={h} />
       </div>
-      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-        <Subject name={l.subject} className="min-w-0" />
-        {l.source ? <span className="shrink-0 truncate">· {l.source}</span> : null}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted">
+        <Subject name={l.subject || "Chưa rõ môn"} className="min-w-0" />
+        <PlatformBadge name={l.source} className="h-5 px-1.5" />
       </div>
-      {meta && !compact ? <p className="truncate text-xs text-muted tabular-nums">{meta}</p> : null}
+      {note && !compact ? <p className="line-clamp-2 text-xs text-pretty text-foreground/75">{note}</p> : null}
       {!compact ? <FollowUpBadge l={l} withDate /> : null}
-      <ConvertButton l={l} h={h} className="mt-1 w-full" />
+      {l.status === "Thành công" && !l.converted ? (
+        <Badge tone="warning" className="w-fit">
+          <UserPlus className="size-3" aria-hidden /> Chưa chuyển thành học viên
+        </Badge>
+      ) : null}
+      {/* Máy có chuột: nút nổi góc phải khi rê, không chiếm chỗ của tên. Màn cảm ứng: một hàng nút cuối thẻ. */}
+      <LeadQuickActions l={l} a={h} className="pointer-fine:absolute pointer-fine:top-1.5 pointer-fine:right-1.5 pointer-fine:rounded-lg pointer-fine:bg-surface/95 pointer-fine:shadow-card pointer-coarse:-mb-1 pointer-coarse:self-end" />
     </article>
   )
 }
