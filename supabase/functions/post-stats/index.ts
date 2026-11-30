@@ -58,7 +58,7 @@ async function socialapis(integ: Integ, path: string) {
     if (res.status === 402 || res.status === 429) throw new Error("SocialAPIs: hết lượt gọi — gõ tay hoặc chờ tháng sau")
     throw new Error(`SocialAPIs trả lỗi ${res.status}${j?.message ? `: ${j.message}` : ""}`)
   }
-  return j as Record<string, unknown>
+  return j as unknown
 }
 
 /** "1,234" · "1.2K" · 85 → số */
@@ -70,25 +70,39 @@ const n = (x: unknown) => {
   return Number(t.replace(/[^\d]/g, "")) || 0
 }
 
+type FbPost = {
+  details?: { comments_count?: unknown; share_count?: unknown; play_count?: unknown }
+  reactions?: Record<string, unknown>
+  values?: { text?: string; is_media?: string }
+}
+
+function pickFb(raw: unknown): FbPost | undefined {
+  const isPost = (o: unknown): o is FbPost => !!o && typeof o === "object" && ("details" in o || "reactions" in o)
+  if (isPost(raw)) return raw
+  if (Array.isArray(raw)) return raw.find(isPost)
+  if (raw && typeof raw === "object") return Object.values(raw).find(isPost)
+  return undefined
+}
+
 async function facebookStats(link: string, integ: Integ): Promise<Stats> {
-  const d = (await socialapis(integ, `/facebook/posts/details?link=${encodeURIComponent(link)}`)) as {
-    details?: { comments_count?: unknown; share_count?: unknown }
-    reactions?: Record<string, unknown>
-    values?: { text?: string; is_media?: string }
-  }
-  const reactions = Object.values(d.reactions ?? {}).reduce<number>((a, x) => a + n(x), 0)
+  // Thực tế API trả {"0": {...}}; tài liệu ghi object; đọc được cả object, mảng và {"0": …}
+  const d = pickFb(await socialapis(integ, `/facebook/posts/details?link=${encodeURIComponent(link)}`))
+  if (!d) throw new Error("SocialAPIs: không tìm thấy bài (bài riêng tư hoặc link sai?)")
+  const r = d.reactions ?? {}
+  const reactions = r.total_reaction_count != null ? n(r.total_reaction_count) : Object.entries(r).reduce<number>((a, [k, x]) => (k === "total_reaction_count" ? a : a + n(x)), 0)
   const inter = reactions + n(d.details?.comments_count) + n(d.details?.share_count)
-  let views: number | undefined
+  let views: number | undefined = d.details?.play_count != null ? n(d.details.play_count) : undefined
   const vid = fbVideoId(link)
-  if (vid) {
+  if (views == null && vid) {
     try {
-      const v = (await socialapis(integ, `/facebook/posts/video?video_id=${vid}`)) as { feedback_details?: { video_views?: unknown } }
-      if (v.feedback_details?.video_views != null) views = n(v.feedback_details.video_views)
+      const v = (await socialapis(integ, `/facebook/posts/video?video_id=${vid}`)) as { feedback_details?: { video_views?: unknown } } | { feedback_details?: { video_views?: unknown } }[]
+      const vv = (Array.isArray(v) ? v[0] : v && typeof v === "object" && "0" in v ? (v as Record<string, unknown>)["0"] : v) as { feedback_details?: { video_views?: unknown } } | undefined
+      if (vv?.feedback_details?.video_views != null) views = n(vv.feedback_details.video_views)
     } catch {
       /* lượt xem video không bắt buộc */
     }
   }
-  const text = String(d.values?.text ?? "").trim()
+  const text = String(d.values?.text ?? "").trim().split("\n")[0].trim()
   return { views, inter, title: text ? text.slice(0, 120) : undefined }
 }
 
