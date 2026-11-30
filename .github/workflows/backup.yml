@@ -22,7 +22,7 @@ jobs:
           pg_dump "$DB_URL" --no-owner --no-privileges --schema=public -Fc -f backup/public.dump
           pg_dump "$DB_URL" --no-owner --no-privileges --data-only --table=auth.users --table=auth.identities -f backup/auth-users.sql
           ls -la backup
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: soul-backup-${{ github.run_number }}
           path: backup/
