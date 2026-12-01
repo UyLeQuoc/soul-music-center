@@ -166,8 +166,8 @@ export default function StudentsPage() {
   }
 
   const initial = editing
-    ? { ...editing, reg_year: editing.reg_year ?? "", source: editing.source ?? "" }
-    : { name: "", phone: "", parent: "", subject: "Piano nhóm", source: "", reg_year: new Date().getFullYear(), level: "Basics", package_sessions: 8, package_fee: 0, opening_balance: 0, code: "" }
+    ? { ...editing, reg_year: editing.reg_year ?? "", source: editing.source ?? "", referrer: editing.referrer ?? "" }
+    : { name: "", phone: "", parent: "", subject: "Piano nhóm", source: "", referrer: "", reg_year: new Date().getFullYear(), level: "Basics", package_sessions: 8, package_fee: 0, opening_balance: 0, code: "" }
 
   return (
     <div className="flex flex-col gap-4">
@@ -373,11 +373,12 @@ export default function StudentsPage() {
           { key: "name", label: "Họ tên", required: true },
           { key: "phone", label: "Số điện thoại", type: "tel", half: true },
           { key: "parent", label: "Phụ huynh", half: true, hint: "Anh chị em cùng phụ huynh thì ghi giống nhau để gộp phiếu" },
-          { key: "subject", label: "Môn học", type: "select", half: true, options: SUBJECTS.map((x) => ({ value: x, label: x })) },
           { key: "source", label: "Nguồn học viên", type: "select", half: true, allowEmpty: "— Chưa rõ —", options: (editing?.source && !SOURCES.includes(editing.source) ? [...SOURCES, editing.source] : SOURCES).map((x) => ({ value: x, label: x, icon: <PlatformIcon name={x} /> })), hint: "Nền tảng hoặc kênh biết đến trung tâm" },
+          { key: "referrer", label: "Người giới thiệu", half: true, placeholder: "Nếu có: tên HV, phụ huynh…" },
+          { key: "subject", label: "Môn học", type: "select", half: true, options: SUBJECTS.map((x) => ({ value: x, label: x })) },
+          { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })) },
           { key: "package_sessions", label: "Số buổi mỗi gói", type: "number", half: true },
           { key: "package_fee", label: "Học phí mỗi gói", type: "money", half: true },
-          { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })), advanced: true },
           { key: "reg_year", label: "Năm đăng ký học", type: "number", half: true, advanced: true },
           {
             key: "opening_balance",
@@ -406,6 +407,7 @@ export default function StudentsPage() {
             code,
             code_manual: editing?.code_manual ?? false,
             source: String(v.source ?? ""),
+            referrer: clean(v.referrer),
           }
           // Như codeSave của app cũ: gõ mã mới thì giữ mã tay; xoá trống thì quay về tự tạo.
           if (code && code !== prev) base.code_manual = true

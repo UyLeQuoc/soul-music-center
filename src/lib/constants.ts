@@ -66,7 +66,12 @@ export const POST_PLATFORMS = [...PLATFORMS, "Khác"]
 /** Nguồn khách / học viên biết đến trung tâm */
 export const SOURCES = [...PLATFORMS, "Sự kiện", "Giới thiệu", "Vãng lai", "Khác"]
 export const POST_FORMATS = ["Video ngắn", "Ảnh", "Bài viết", "Livestream", "Quảng cáo trả phí", "Khác"]
-export const EXPENSE_CATS = ["Mặt bằng", "Điện nước", "Internet / Điện thoại", "Chi tiêu văn phòng", "Marketing", "Sửa chữa / Thiết bị", "Khác"]
+/** Lương nhập tay ở Chi phí: dùng cho các tháng trước khi điểm danh / chấm ca trên app (đồng bộ sổ từ đầu năm). */
+export const SALARY_TEACHER = "Lương giáo viên"
+export const SALARY_STAFF = "Lương nhân viên"
+export const EXPENSE_CATS = [SALARY_TEACHER, SALARY_STAFF, "Mặt bằng", "Điện nước", "Internet / Điện thoại", "Chi tiêu văn phòng", "Marketing", "Sửa chữa / Thiết bị", "Khác"]
+/** Khoản thu nhập tay (ngoài phiếu học phí). */
+export const INCOME_CATS = ["Học phí", "Bán nhạc cụ / sách", "Sự kiện / biểu diễn", "Khác"]
 export const STUDENT_STATUS = { "": "Đang học", hold: "Bảo lưu", left: "Nghỉ học" } as const
 export const EVENT_TYPES = ["Sự kiện / Open day", "Workshop / Lớp trải nghiệm", "Phát tờ rơi / Standee", "Hợp tác trường / đối tác", "Khuyến mãi / Quà tặng", "Biểu diễn / Tài trợ", "Khác"]
 /** Mã ngân hàng hay dùng cho QR VietQR */

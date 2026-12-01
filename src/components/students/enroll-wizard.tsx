@@ -18,7 +18,7 @@ import { PersonAvatar } from "@/components/person-avatar"
 import { PlatformIcon } from "@/components/platform-icon"
 import { LEVELS, PAY_METHODS, SOURCES, SUBJECTS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
-import { calcAmount, capacity, freeSlots, genCode, peopleOptions } from "@/lib/domain"
+import { TRIAL_SUBJECT, calcAmount, capacity, classFitsSubject, freeSlots, genCode, peopleOptions } from "@/lib/domain"
 import { DAYS, DAYS_SHORT, byName, clean, money, today } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow, Invoice, Lead, Student } from "@/lib/types"
@@ -65,6 +65,8 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
   const [pkgAuto, setPkgAuto] = useState(true)
   const [picked, setPicked] = useState<string[]>([])
   const [gv, setGv] = useState("")
+  /** Lọc lớp theo môn (học trải nghiệm: chọn trong mọi lớp nhóm) */
+  const [mon, setMon] = useState("")
   const [pay, setPay] = useState<"later" | "now">("later")
   const [method, setMethod] = useState(PAY_METHODS[0])
   const [busy, setBusy] = useState(false)
@@ -79,6 +81,7 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
       parent: lead?.parent ?? "",
       subject,
       source: lead?.source ?? "",
+      referrer: "",
       package_sessions: sug?.sessions ?? 8,
       package_fee: sug?.fee ?? 0,
       level: "Basics",
@@ -97,6 +100,7 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
     setPkgAuto(true)
     setPicked([])
     setGv("")
+    setMon("")
     setPay("later")
     setMethod(PAY_METHODS[0])
     setBusy(false)
@@ -108,9 +112,15 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
   const set = (k: string, x: unknown) => {
     setErrors((e) => (e[k] ? { ...e, [k]: "" } : e))
     if (k === "package_sessions" || k === "package_fee") setPkgAuto(false)
+    /* Có người giới thiệu mà chưa chọn nguồn thì nguồn là "Giới thiệu" */
+    if (k === "referrer" && clean(x) && !v.source) {
+      setV((o) => ({ ...o, referrer: x, source: "Giới thiệu" }))
+      return
+    }
     if (k === "subject") {
       setPicked([])
       setGv("")
+      setMon("")
       const s = suggestPackage(m.students, String(x))
       if (pkgAuto && s) {
         setV((o) => ({ ...o, subject: x, package_sessions: s.sessions, package_fee: s.fee }))
@@ -125,25 +135,28 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
     { key: "name", label: "Họ tên học viên", required: true },
     { key: "phone", label: "Số điện thoại", type: "tel", half: true },
     { key: "parent", label: "Phụ huynh", half: true, placeholder: "Nếu có" },
-    { key: "subject", label: "Môn học", type: "select", required: true, half: true, options: SUBJECTS.map((x) => ({ value: x, label: x })) },
     { key: "source", label: "Nguồn", type: "select", half: true, allowEmpty: "Chưa rõ", options: (v.source && !SOURCES.includes(String(v.source)) ? [...SOURCES, String(v.source)] : SOURCES).map((x) => ({ value: x, label: x, icon: <PlatformIcon name={x} /> })) },
+    { key: "referrer", label: "Người giới thiệu", half: true, placeholder: "Nếu có: tên HV, phụ huynh…" },
+    { key: "subject", label: "Môn học", type: "select", required: true, half: true, options: SUBJECTS.map((x) => ({ value: x, label: x })), hint: subject === TRIAL_SUBJECT ? "Học trải nghiệm ghép vào lớp nhóm (Piano nhóm, Guitar nhóm…)" : undefined },
+    { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })) },
     { key: "package_sessions", label: "Gói: số buổi", type: "number", required: true, half: true },
     { key: "package_fee", label: "Học phí gói", type: "money", required: true, half: true },
   ]
   const infoMore: Field[] = [
-    { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })) },
     { key: "reg_year", label: "Năm đăng ký", type: "number", half: true },
     { key: "code", label: "Mã học viên", half: true, placeholder: "Tự tạo", hint: "Để trống thì tự tạo: chữ cái đầu tên - môn - năm" },
     { key: "opening_balance", label: "Số buổi tồn từ sổ cũ", type: "number", half: true, hint: "Thường để 0 với học viên mới" },
   ]
 
   /* ---- Bước 2 ---- */
+  const trial = subject === TRIAL_SUBJECT
   const candidates = useMemo(
-    () => m.classes.filter((c) => c.subject === subject && !c.is_makeup && (freeSlots(c) > 0 || picked.includes(c.id))).sort(byTime),
+    () => m.classes.filter((c) => classFitsSubject(c, subject) && !c.is_makeup && (freeSlots(c) > 0 || picked.includes(c.id))).sort(byTime),
     [m.classes, subject, picked],
   )
   const teacherIds = [...new Set(candidates.map((c) => c.teacher_id).filter(Boolean))] as string[]
-  const shownClasses = gv ? candidates.filter((c) => c.teacher_id === gv) : candidates
+  const classSubjects = SUBJECTS.filter((x) => candidates.some((c) => c.subject === x))
+  const shownClasses = candidates.filter((c) => (!gv || c.teacher_id === gv) && (!mon || c.subject === mon))
   const pickedClasses = picked.map((id) => m.cls(id)).filter(Boolean) as ClassRow[]
 
   /* ---- Bước 3 ---- */
@@ -216,6 +229,7 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
         code_manual: !!manual,
         lead_id: lead?.id ?? null,
         source: String(v.source ?? ""),
+        referrer: clean(v.referrer),
         meta: {},
       })
       const full: string[] = []
@@ -321,9 +335,30 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
             ) : step === 1 ? (
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="min-w-0 flex-1 text-sm text-muted">
-                    Lớp <Subject name={subject} className="font-medium text-foreground" /> còn chỗ, chọn một hoặc nhiều buổi mỗi tuần.
+                  <p className={cn("min-w-0 text-sm text-pretty text-muted", classSubjects.length > 1 ? "w-full" : "flex-1")}>
+                    {trial ? (
+                      <>Học trải nghiệm ghép vào lớp nhóm còn chỗ, chọn một hoặc nhiều buổi mỗi tuần.</>
+                    ) : (
+                      <>
+                        Lớp <Subject name={subject} className="font-medium text-foreground" /> còn chỗ, chọn một hoặc nhiều buổi mỗi tuần.
+                      </>
+                    )}
                   </p>
+                  {classSubjects.length > 1 ? (
+                    <Select value={mon || "__all"} onValueChange={(x) => setMon(x === "__all" ? "" : x)}>
+                      <SelectTrigger className="w-full sm:w-44" aria-label="Lọc lớp theo môn">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__all">Mọi lớp nhóm</SelectItem>
+                        {classSubjects.map((x) => (
+                          <SelectItem key={x} value={x}>
+                            {x}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : null}
                   {teacherIds.length > 1 ? (
                     <Select value={gv || "__all"} onValueChange={(x) => setGv(x === "__all" ? "" : x)}>
                       <SelectTrigger className="w-full sm:w-44" aria-label="Lọc lớp theo giáo viên">
@@ -361,8 +396,14 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
                             <Checkbox checked={on} onCheckedChange={(x) => toggle(c.id, x === true)} aria-label={`${DAYS[c.weekday]} ${c.start_time}`} />
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-2">
-                                <span className="min-w-0 flex-1 text-sm font-medium tabular-nums">
+                                <span className="min-w-0 flex-1 text-sm font-medium text-pretty tabular-nums">
                                   {DAYS[c.weekday]} · {c.start_time}–{c.end_time}
+                                  {trial ? (
+                                    <>
+                                      {" · "}
+                                      <Subject name={c.subject} className="font-normal" />
+                                    </>
+                                  ) : null}
                                 </span>
                                 {free > 0 ? (
                                   <Badge tone="success" className="shrink-0">
@@ -395,7 +436,7 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
                   </ul>
                 ) : (
                   <p className="rounded-xl border border-dashed border-border-strong px-4 py-6 text-center text-sm text-pretty text-muted">
-                    Chưa có lớp {subject} nào còn chỗ{gv ? " với giáo viên này" : ""}. Bấm tiếp để xếp lớp sau ở Lịch học.
+                    Chưa có lớp {trial ? "nhóm" : subject} nào còn chỗ{gv || mon ? " khớp bộ lọc" : ""}. Bấm tiếp để xếp lớp sau ở Lịch học.
                   </p>
                 )}
                 <p className="text-sm text-muted">

@@ -16,6 +16,7 @@ export const TABLE_LABEL: Record<string, string> = {
   settings: "Cài đặt",
   posts: "Bài đăng",
   expenses: "Chi phí",
+  incomes: "Khoản thu",
   staff_rates: "Lương/giờ nhân viên",
 }
 
@@ -89,7 +90,9 @@ export const FIELD_LABEL: Record<string, string> = {
   contacts: "Liên hệ",
   cost: "Chi phí",
   expense_date: "Ngày chi",
-  category: "Khoản chi",
+  category: "Khoản",
+  income_date: "Ngày thu",
+  referrer: "Người giới thiệu",
   hourly_rate: "Lương/giờ",
 }
 
@@ -129,6 +132,8 @@ export function rowLabel(m: Model, table: string, r: Row | null | undefined): st
       return `${r.platform} · ${r.title || vd(String(r.post_date))}`
     case "expenses":
       return `${r.category} · ${money(Number(r.amount))} · ${vd(String(r.expense_date))}`
+    case "incomes":
+      return `${r.category} · ${money(Number(r.amount))} · ${vd(String(r.income_date))}`
     case "staff_rates":
       return m.db.staff.find((s) => s.id === r.staff_id)?.name ?? ""
     default:

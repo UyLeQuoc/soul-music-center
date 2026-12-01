@@ -64,12 +64,13 @@ export function buildSheets(m: Model, isAdmin: boolean): Sheet[] {
   const students = [...m.students].sort(byName)
   const classes = [...m.classes].sort((a, b) => (a.weekday + 6) % 7 - (b.weekday + 6) % 7 || a.start_time.localeCompare(b.start_time))
   const expenses = live(m.db.expenses).slice().sort((a, b) => a.expense_date.localeCompare(b.expense_date))
+  const incomes = live(m.db.incomes ?? []).slice().sort((a, b) => a.income_date.localeCompare(b.income_date))
   const posts = live(m.db.posts).slice().sort((a, b) => a.post_date.localeCompare(b.post_date))
 
   const sheets: (Sheet | null)[] = [
     [
       "Học viên",
-      h(["Họ tên", "SĐT", "Môn", "Trình độ", "Số buổi/gói", "Học phí/gói", "Còn lại", "Mã HV", "Phụ huynh", "Năm ĐK", "Nguồn", "Trạng thái"]).concat(
+      h(["Họ tên", "SĐT", "Môn", "Trình độ", "Số buổi/gói", "Học phí/gói", "Còn lại", "Mã HV", "Phụ huynh", "Năm ĐK", "Nguồn", "Người giới thiệu", "Trạng thái"]).concat(
         students.map((s) => [
           s.name,
           s.phone,
@@ -82,6 +83,7 @@ export function buildSheets(m: Model, isAdmin: boolean): Sheet[] {
           s.parent,
           s.reg_year ?? "",
           sourceOf(m, s),
+          s.referrer ?? "",
           STUDENT_STATUS[s.status ?? ""] ?? "",
         ]),
       ),
@@ -95,6 +97,7 @@ export function buildSheets(m: Model, isAdmin: boolean): Sheet[] {
     ],
     ["Điểm danh", att],
     isAdmin ? ["Chi phí", h(["Ngày", "Khoản", "Số tiền", "Ghi chú"]).concat(expenses.map((x) => [x.expense_date, x.category, x.amount, x.note]))] : null,
+    isAdmin ? ["Khoản thu", h(["Ngày", "Khoản thu", "Môn", "Số tiền", "Ghi chú"]).concat(incomes.map((x) => [x.income_date, x.category, x.subject, x.amount, x.note]))] : null,
     [
       "Bài đăng",
       h(["Ngày", "Nền tảng", "Hình thức", "Nội dung", "Link", "Người đăng", "Lượt xem", "Tương tác", "Liên hệ", "Chi phí"]).concat(

@@ -172,7 +172,8 @@ export function fromLegacy(S: Obj): LegacyImport {
       held_class_ids: (Array.isArray(s.hcl) ? (s.hcl as unknown[]) : []).map(String),
       left_teacher_ids: (Array.isArray(s.ltid) ? (s.ltid as unknown[]) : []).map(String),
       source: nfc(s.src),
-      meta: rest(s, ["id", "name", "phone", "parent", "mon", "lv", "n", "fee", "open", "code", "cm", "year", "lid", "status", "sdate", "hto", "snote", "hcl", "ltid", "src"]),
+      referrer: nfc(s.ref),
+      meta: rest(s, ["id", "name", "phone", "parent", "mon", "lv", "n", "fee", "open", "code", "cm", "year", "lid", "status", "sdate", "hto", "snote", "hcl", "ltid", "src", "ref"]),
     }
   })
   const studentIds = new Set(students.map((s) => s.id))
@@ -386,6 +387,7 @@ export function toLegacy(db: Db): Obj {
       n: s.package_sessions, fee: s.package_fee, open: s.opening_balance, code: s.code, cm: s.code_manual ? 1 : 0,
       year: s.reg_year ?? 0, ...(s.lead_id ? { lid: s.lead_id } : {}),
       ...(s.source ? { src: s.source } : {}),
+      ...(s.referrer ? { ref: s.referrer } : {}),
       ...(s.status ? { status: s.status, sdate: s.status_date ?? "", snote: s.status_note, hcl: s.held_class_ids, ltid: s.left_teacher_ids } : {}),
       ...(s.hold_until ? { hto: s.hold_until } : {}),
     })),

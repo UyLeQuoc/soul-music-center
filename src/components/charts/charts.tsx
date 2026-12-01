@@ -59,13 +59,7 @@ export interface BarSeries {
 }
 
 /** Cột nhóm (tối đa 2 chuỗi) + một đường. Mốc `running` là kỳ chưa hết: vẽ nhạt, nhãn "đang chạy". */
-export function GroupedBarsLine({ labels, bars, line, running, ariaLabel }: {
-  labels: string[]
-  bars: BarSeries[]
-  line?: BarSeries
-  running?: number
-  ariaLabel: string
-}) {
+export function GroupedBarsLine({ labels, bars, line, running, ariaLabel }: { labels: string[]; bars: BarSeries[]; line?: BarSeries; running?: number; ariaLabel: string }) {
   const n = labels.length
   const last = n - 1
   const [sel, setSel] = useState(last)
@@ -76,8 +70,8 @@ export function GroupedBarsLine({ labels, bars, line, running, ariaLabel }: {
   const R = 8
   const T = 12
   const B = 26
-  const H = 240
-  const gw = 60
+  const H = 200
+  const gw = 48
   const W = L + R + gw * Math.max(n, 1)
   const y = (v: number) => T + (H - T - B) * (1 - (v - min) / (max - min))
   const bw = Math.min(16, (gw * 0.6) / Math.max(bars.length, 1))
@@ -101,8 +95,7 @@ export function GroupedBarsLine({ labels, bars, line, running, ariaLabel }: {
         {line ? (
           <span className="inline-flex items-center gap-1.5">
             <i className="h-0.5 w-3 rounded-full bg-foreground" aria-hidden />
-            {line.name}{" "}
-            <span className={cn("font-semibold tabular-nums", (line.values[cur] ?? 0) < 0 ? "text-[var(--error-strong)]" : "text-foreground")}>{moneyShort(line.values[cur] ?? 0)}</span>
+            {line.name} <span className={cn("font-semibold tabular-nums", (line.values[cur] ?? 0) < 0 ? "text-[var(--error-strong)]" : "text-foreground")}>{moneyShort(line.values[cur] ?? 0)}</span>
           </span>
         ) : null}
       </div>
@@ -130,13 +123,13 @@ export function GroupedBarsLine({ labels, bars, line, running, ariaLabel }: {
             <g key={t}>
               {i === cur ? <rect x={L + gw * i + 2} y={T} width={gw - 4} height={H - T - B} rx={6} fill="var(--foreground)" opacity={0.04} /> : null}
               <g opacity={running === i ? 0.55 : 1}>
-              {bars.map((b, j) => {
-                const v = b.values[i] ?? 0
-                const x = cx(i) - (bw * bars.length + 3 * (bars.length - 1)) / 2 + j * (bw + 3)
-                const y0 = y(0)
-                const y1 = y(v)
-                return <rect key={b.name} x={x} y={Math.min(y0, y1)} width={bw} height={Math.max(Math.abs(y0 - y1), v ? 1 : 0)} rx={2} fill="var(--chart-fill)" fillOpacity={shades[j]} />
-              })}
+                {bars.map((b, j) => {
+                  const v = b.values[i] ?? 0
+                  const x = cx(i) - (bw * bars.length + 3 * (bars.length - 1)) / 2 + j * (bw + 3)
+                  const y0 = y(0)
+                  const y1 = y(v)
+                  return <rect key={b.name} x={x} y={Math.min(y0, y1)} width={bw} height={Math.max(Math.abs(y0 - y1), v ? 1 : 0)} rx={2} fill="var(--chart-fill)" fillOpacity={shades[j]} />
+                })}
               </g>
               <text x={cx(i)} y={H - 8} textAnchor="middle" fill={i === cur ? "var(--foreground)" : "var(--muted)"} fontWeight={i === cur ? 600 : 400}>
                 {t}
@@ -183,7 +176,17 @@ export function LineChart({ labels, values, ariaLabel, name }: { labels: string[
         {labels[cur]} · {name} <span className={cn("font-semibold tabular-nums", v < 0 ? "text-[var(--error-strong)]" : "text-foreground")}>{money(v)}</span>
       </p>
       <div ref={scrollRef} className="overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ minWidth: Math.min(W, 340) }} role="img" aria-label={ariaLabel} tabIndex={0} onKeyDown={(e) => onArrows(e, n, cur, setSel)} className="block outline-hidden" fontSize={11}>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          width="100%"
+          style={{ minWidth: Math.min(W, 340) }}
+          role="img"
+          aria-label={ariaLabel}
+          tabIndex={0}
+          onKeyDown={(e) => onArrows(e, n, cur, setSel)}
+          className="block outline-hidden"
+          fontSize={11}
+        >
           <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} stroke="var(--border-strong)" />
           <polyline fill="none" stroke="var(--chart-fill)" strokeWidth={2} strokeLinejoin="round" points={values.map((x, i) => `${cx(i)},${y(x)}`).join(" ")} />
           <circle cx={cx(cur)} cy={y(v)} r={4.5} fill="var(--chart-fill)" />
@@ -209,60 +212,148 @@ export function LineChart({ labels, values, ariaLabel, name }: { labels: string[
 export interface Part {
   label: string
   value: number
+  /** Màu riêng của phần (bảng SERIES). Bỏ trống = đậm nhạt của --chart-fill. */
+  color?: string
 }
 
-/** Donut tối đa 4 phần, lớn xuống nhỏ từ 12 giờ, tổng ở giữa, bảng số bên cạnh. Quá 4 phần thì dùng BarList. */
-export function Donut({ items, totalLabel = "Tổng" }: { items: Part[]; totalLabel?: string }) {
-  const parts = items.filter((x) => x.value > 0).sort((a, b) => b.value - a.value)
+/* Bảng màu phân loại (dataviz, đã chạy validate_palette: lệch màu người mù màu ≥ 11,8 giữa hai ô kề nhau theo đúng thứ tự này).
+   Gán cố định theo thực thể (môn, loại chi phí), không theo thứ hạng; phần thứ 8 trở đi gộp vào "Khác" màu xám. */
+export const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"] as const
+export const SERIES_OTHER = "#a8a29e"
+
+/** Chữ trên lát: đen hay trắng, bên nào tương phản hơn với màu nền. */
+function inkOn(hex: string) {
+  const ch = hex.match(/\w\w/g)?.map((x) => {
+    const c = parseInt(x, 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  if (!ch || ch.length < 3) return "#1c1917"
+  const L = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+  return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? "#1c1917" : "#ffffff"
+}
+
+/** Lát vành khuyên từ góc a0 tới a1 (radian, 0 = 12 giờ, theo chiều kim đồng hồ). */
+function ring(a0: number, a1: number, R: number, r: number) {
+  const end = Math.min(a1, a0 + Math.PI * 2 - 1e-4)
+  const pt = (ang: number, rad: number) => `${(50 + rad * Math.sin(ang)).toFixed(3)} ${(50 - rad * Math.cos(ang)).toFixed(3)}`
+  const large = end - a0 > Math.PI ? 1 : 0
+  return `M${pt(a0, R)} A${R} ${R} 0 ${large} 1 ${pt(end, R)} L${pt(end, r)} A${r} ${r} 0 ${large} 0 ${pt(a0, r)}Z`
+}
+
+/**
+ * Biểu đồ tròn (vành khuyên): tổng ở giữa, % in trên lát đủ lớn, bảng số bên cạnh.
+ * Rê chuột / chạm vào lát hoặc dòng bảng: lát đó nổi lên, giữa vòng hiện tên, số tiền, %.
+ * keepOrder: giữ đúng thứ tự truyền vào (khi đã gán màu theo thực thể) thay vì xếp lớn xuống nhỏ.
+ */
+export function Donut({ items, totalLabel = "Tổng", keepOrder }: { items: Part[]; totalLabel?: string; keepOrder?: boolean }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const parts = items.filter((x) => x.value > 0)
+  if (!keepOrder) parts.sort((a, b) => b.value - a.value)
   const total = parts.reduce((a, x) => a + x.value, 0)
   const shades = SHADES[Math.min(Math.max(parts.length, 1), 4)]
-  let offset = 25
+  const fillOf = (p: Part) => p.color ?? "var(--chart-fill)"
+  const opacityOf = (p: Part, i: number) => (p.color ? 1 : shades[i])
+  const pct = (v: number) => (total ? (v * 100) / total : 0)
+  const pctText = (v: number) => {
+    const x = pct(v)
+    return x > 0 && x < 1 ? "<1%" : `${Math.round(x)}%`
+  }
+  const R = 48
+  const r = 29
+  const angle = (v: number) => (v / (total || 1)) * Math.PI * 2
+  const slices = parts.map((p, i) => {
+    const before = parts.slice(0, i).reduce((a, x) => a + x.value, 0)
+    return { p, i, a0: angle(before), a1: angle(before + p.value) }
+  })
+  const cur = hover != null ? parts[hover] : undefined
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
-      <div className="relative size-36 shrink-0">
-        <svg viewBox="0 0 42 42" className="size-full -rotate-0" role="img" aria-label={`${totalLabel} ${money(total)}: ${parts.map((p) => `${p.label} ${money(p.value)}`).join(", ")}`}>
-          <circle cx={21} cy={21} r={15.9155} fill="none" stroke="var(--foreground)" strokeOpacity={0.05} strokeWidth={5} />
-          {parts.map((p, i) => {
-            const pct = Math.max((p.value * 100) / total, 0.8)
-            const el = (
-              <circle
+    <div className="@container">
+      <div className="flex flex-col items-center gap-4 @md:flex-row @md:gap-5">
+        <div className="relative size-40 shrink-0">
+          <svg
+            viewBox="0 0 100 100"
+            className="size-full overflow-visible"
+            role="img"
+            aria-label={`${totalLabel} ${money(total)}: ${parts.map((p) => `${p.label} ${money(p.value)} (${pctText(p.value)})`).join(", ")}`}
+          >
+            {parts.length ? null : <circle cx={50} cy={50} r={(R + r) / 2} fill="none" stroke="var(--foreground)" strokeOpacity={0.06} strokeWidth={R - r} />}
+            {slices.map(({ p, i, a0, a1 }) => (
+              <path
                 key={p.label}
-                cx={21}
-                cy={21}
-                r={15.9155}
-                fill="none"
-                stroke="var(--chart-fill)"
-                strokeOpacity={shades[i]}
-                strokeWidth={5}
-                strokeDasharray={`${Math.max(pct - 0.6, 0.2)} ${100 - Math.max(pct - 0.6, 0.2)}`}
-                strokeDashoffset={offset}
-              />
-            )
-            offset -= pct
-            return el
-          })}
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-base font-semibold tabular-nums">{moneyShort(total)}</span>
-          <span className="text-xs text-muted">{totalLabel}</span>
+                d={ring(a0, a1, hover === i ? R + 1.5 : R, r)}
+                fill={fillOf(p)}
+                fillOpacity={opacityOf(p, i)}
+                stroke="var(--surface)"
+                strokeWidth={parts.length > 1 ? 1.2 : 0}
+                strokeLinejoin="round"
+                opacity={hover == null || hover === i ? 1 : 0.35}
+                className="cursor-pointer transition-opacity duration-150"
+                onMouseEnter={() => setHover(i)}
+                onMouseLeave={() => setHover(null)}
+                onClick={() => setHover(hover === i ? null : i)}
+              >
+                <title>{`${p.label}: ${money(p.value)} (${pctText(p.value)})`}</title>
+              </path>
+            ))}
+            {slices.map(({ p, i, a0, a1 }) => {
+              if (!p.color || pct(p.value) < 8 || parts.length < 2) return null
+              const mid = (a0 + a1) / 2
+              const rad = (R + r) / 2
+              return (
+                <text
+                  key={`t-${p.label}`}
+                  x={50 + rad * Math.sin(mid)}
+                  y={50 - rad * Math.cos(mid)}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={7}
+                  fontWeight={600}
+                  fill={inkOn(p.color)}
+                  opacity={hover == null || hover === i ? 1 : 0.35}
+                  className="pointer-events-none tabular-nums"
+                >
+                  {pctText(p.value)}
+                </text>
+              )
+            })}
+          </svg>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-9 text-center" aria-live="polite">
+            {cur ? (
+              <>
+                <span className="line-clamp-2 text-[11px] leading-tight text-muted">{cur.label}</span>
+                <span className="text-sm font-semibold tabular-nums">{moneyShort(cur.value)}</span>
+                <span className="text-xs font-medium text-muted tabular-nums">{pctText(cur.value)}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-base font-semibold tabular-nums">{moneyShort(total)}</span>
+                <span className="text-xs text-muted">{totalLabel}</span>
+              </>
+            )}
+          </div>
         </div>
+        {parts.length ? (
+          <ul className="w-full min-w-0 flex-1 divide-y divide-border text-sm" onMouseLeave={() => setHover(null)}>
+            {parts.map((p, i) => (
+              <li
+                key={p.label}
+                tabIndex={0}
+                onMouseEnter={() => setHover(i)}
+                onFocus={() => setHover(i)}
+                onBlur={() => setHover(null)}
+                className={cn("flex items-center gap-2 rounded-md py-1.5 outline-hidden transition-opacity focus-visible:bg-item-hover", hover != null && hover !== i && "opacity-55")}
+              >
+                <i className="size-3 shrink-0 rounded-[3px]" style={{ background: fillOf(p), opacity: opacityOf(p, i) }} aria-hidden />
+                <span className="min-w-0 flex-1 leading-snug text-pretty">{p.label}</span>
+                <span className="shrink-0 font-medium tabular-nums">{money(p.value)}</span>
+                <span className="w-10 shrink-0 text-right font-medium text-muted tabular-nums">{pctText(p.value)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">Chưa có dữ liệu trong kỳ này.</p>
+        )}
       </div>
-      {parts.length ? (
-        <ul className="w-full min-w-0 flex-1 divide-y divide-border text-sm">
-          {parts.map((p, i) => (
-            <li key={p.label} className="flex items-center gap-2 py-1.5">
-              <i className="size-2.5 shrink-0 rounded-sm bg-chart-fill" style={{ opacity: shades[i] }} aria-hidden />
-              <span className="min-w-0 flex-1 truncate" title={p.label}>
-                {p.label}
-              </span>
-              <span className="shrink-0 font-medium tabular-nums">{money(p.value)}</span>
-              <span className="w-10 shrink-0 text-right text-muted tabular-nums">{Math.round((p.value * 100) / total)}%</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted">Chưa có dữ liệu trong kỳ này.</p>
-      )}
     </div>
   )
 }

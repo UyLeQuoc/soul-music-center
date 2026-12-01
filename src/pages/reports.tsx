@@ -1,16 +1,17 @@
-/* Báo cáo theo kỳ (vRep + vOv + vTeaEval của app v5): số liệu kỳ, xếp hạng chốt HV, đánh giá giáo viên,
+/* Báo cáo theo kỳ (vRep + vOv + vTeaEval của app v5): số liệu kỳ (tuyển sinh: bài đăng MKT, khách mới, HV đăng ký mới;
+   học phí; lớp học), xếp hạng chốt HV, đánh giá giáo viên,
    GV đi trễ, dạy thay. Lương GV và chi phí nằm ở Tài chính (chỉ quản trị viên); bảng điểm danh tháng ở Điểm danh. */
-import { useState } from "react"
-import { CalendarCheck, CircleAlert, CirclePause, Clock, Download, HandCoins, Receipt, Repeat, Star, TrendingUp, Trophy, UserCheck, UserX } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { CalendarCheck, CircleAlert, CirclePause, Clock, Download, HandCoins, Megaphone, Receipt, Repeat, Star, TrendingUp, Trophy, UserCheck, UserPlus, UserRoundPlus, UserX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { AnimatedNumber, Badge, Card, CardHeader, StatCard } from "@/components/common"
 import { PeriodBar, usePeriod } from "@/components/period-bar"
 import { DataTable } from "@/components/reports/data-table"
 import { TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { useAuth } from "@/lib/auth"
-import { className, closerRankingRange, effectiveTeacherStatus, payReport, rangeStats, subList, teacherEval } from "@/lib/domain"
+import { className, closerRankingRange, effectiveTeacherStatus, live, payReport, rangeStats, subList, teacherEval, type Model } from "@/lib/domain"
 import { exportExcel } from "@/lib/export-excel"
-import { ClearFilters, FilterSelect, useUrlFilters } from "@/components/filter-bar"
+import { ClearFilters, FilterSelect, countBy, useUrlFilters } from "@/components/filter-bar"
 import { DAYS_SHORT, byName, money, parseDate, vd, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import { PersonAvatar } from "@/components/person-avatar"
@@ -20,62 +21,102 @@ type Range = { a: string; b: string; label: string
   gv?: string
 }
 
+/** Tuyển sinh trong kỳ: bài đăng MKT, khách tiềm năng mới, học viên đăng ký mới (phiếu "Đăng ký mới" lập trong kỳ). */
+function intake(m: Model, a: string, b: string) {
+  const posts = live(m.db.posts).filter((x) => x.post_date >= a && x.post_date <= b)
+  const byPlatform = [...countBy(posts, (x) => x.platform || "Khác").entries()].sort((x, y) => y[1] - x[1])
+  const leads = live(m.db.leads).filter((l) => !!l.contact_date && l.contact_date >= a && l.contact_date <= b)
+  const won = leads.filter((l) => l.status === "Thành công").length
+  const regs = live(m.db.invoices).filter((i) => i.kind === "new" && i.issue_date >= a && i.issue_date <= b && m.student(i.student_id))
+  const newIds = new Set(regs.map((i) => i.student_id))
+  const paidIds = new Set(regs.filter((i) => i.paid).map((i) => i.student_id))
+  return { posts, byPlatform, leads, won, newStudents: newIds.size, newPaid: paidIds.size }
+}
+
+function StatGroup({ title, label, children }: { title: string; label: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2" aria-label={`${title} — ${label}`}>
+      <h2 className="text-sm font-medium text-muted">{title}</h2>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">{children}</div>
+    </section>
+  )
+}
+
 function Stats({ a, b, label }: Range) {
   const m = useM()
   const st = rangeStats(m, a, b)
+  const it = intake(m, a, b)
   const { late } = payReport(m, a, b)
   const lateSum = late.reduce((x, y) => x + y.deduct, 0)
   return (
-    <section className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5" aria-label={`Số liệu ${label}`}>
-      <StatCard
-        label="Buổi học đã dạy"
-        value={st.held}
-        sub={`Lịch cố định ${st.scheduled} buổi/tuần${st.teacherAbsent ? ` · GV vắng ${st.teacherAbsent}` : ""}`}
-        icon={CalendarCheck}
-      />
-      <StatCard label="Lượt đi học" value={st.marks.P + st.marks.B} sub={`${st.presentStudents} học viên · học bù ${st.marks.B}`} tone="success" icon={UserCheck} />
-      <StatCard
-        label="Lượt nghỉ học"
-        value={st.marks.L + st.marks.A}
-        sub={`${st.absentStudents} học viên · phép ${st.marks.L} · không phép ${st.marks.A}`}
-        tone={st.marks.L + st.marks.A ? "warning" : undefined}
-        icon={UserX}
-      />
-      <StatCard
-        label="Đã đóng học phí"
-        value={st.distinct(st.paid)}
-        sub={`${st.paid.length} phiếu · mới ${st.paidNew.length} · gia hạn ${st.paidRenew.length}`}
-        tone="success"
-        icon={Receipt}
-      />
-      <StatCard
-        label="Nợ học phí"
-        value={st.distinct(st.owe)}
-        sub={`${money(st.sum(st.owe))} · ${st.owe.length} phiếu (hiện tại)`}
-        tone={st.owe.length ? "danger" : undefined}
-        icon={HandCoins}
-      />
-      <StatCard
-        label="Sắp hết buổi"
-        value={st.low.length}
-        sub={st.low.length ? st.low.slice(0, 4).map((x) => x.name).join(", ") + (st.low.length > 4 ? "…" : "") : "Không có"}
-        tone={st.low.length ? "warning" : undefined}
-        icon={CircleAlert}
-      />
-      <StatCard
-        label="Doanh thu"
-        value={
-          <span className="text-xl sm:text-2xl">
-            <AnimatedNumber value={st.sum(st.paid)} money />
-          </span>
-        }
-        sub={`${label} · Mới ${money(st.sum(st.paidNew))} · Gia hạn ${money(st.sum(st.paidRenew))}`}
-        tone="success"
-        icon={TrendingUp}
-      />
-      <StatCard label="Bảo lưu / nghỉ hẳn" value={`${st.hold} / ${st.left}`} sub="hiện tại" tone={st.hold + st.left ? "warning" : undefined} icon={CirclePause} />
-      <StatCard label="GV đi trễ" value={`${late.length} lượt`} sub={`Trừ lương ${money(lateSum)}`} tone={late.length ? "danger" : undefined} icon={Clock} />
-    </section>
+    <div className="flex flex-col gap-4">
+      <StatGroup title="Tuyển sinh và học phí" label={label}>
+        <StatCard
+          label="Bài đăng MKT"
+          value={it.posts.length}
+          sub={it.byPlatform.length ? it.byPlatform.slice(0, 3).map(([p, n]) => `${p} ${n}`).join(" · ") : "Chưa có bài đăng trong kỳ"}
+          icon={Megaphone}
+        />
+        <StatCard label="Khách tiềm năng mới" value={it.leads.length} sub={`thành công ${it.won}`} icon={UserPlus} />
+        <StatCard
+          label="Học viên đăng ký mới"
+          value={it.newStudents}
+          sub={it.newStudents ? `đã đóng học phí ${it.newPaid} · chưa đóng ${it.newStudents - it.newPaid}` : "Tính theo phiếu Đăng ký mới lập trong kỳ"}
+          tone={it.newStudents ? "success" : undefined}
+          icon={UserRoundPlus}
+        />
+        <StatCard
+          label="Doanh thu"
+          value={
+            <span className="text-xl sm:text-2xl">
+              <AnimatedNumber value={st.sum(st.paid)} money />
+            </span>
+          }
+          sub={`Mới ${money(st.sum(st.paidNew))} · Gia hạn ${money(st.sum(st.paidRenew))}`}
+          tone="success"
+          icon={TrendingUp}
+        />
+        <StatCard
+          label="Đã đóng học phí"
+          value={st.distinct(st.paid)}
+          sub={`${st.paid.length} phiếu · mới ${st.paidNew.length} · gia hạn ${st.paidRenew.length}`}
+          tone="success"
+          icon={Receipt}
+        />
+        <StatCard
+          label="Nợ học phí"
+          value={st.distinct(st.owe)}
+          sub={`${money(st.sum(st.owe))} · ${st.owe.length} phiếu (hiện tại)`}
+          tone={st.owe.length ? "danger" : undefined}
+          icon={HandCoins}
+        />
+      </StatGroup>
+      <StatGroup title="Lớp học" label={label}>
+        <StatCard
+          label="Buổi học đã dạy"
+          value={st.held}
+          sub={`Lịch cố định ${st.scheduled} buổi/tuần${st.teacherAbsent ? ` · GV vắng ${st.teacherAbsent}` : ""}`}
+          icon={CalendarCheck}
+        />
+        <StatCard label="Lượt đi học" value={st.marks.P + st.marks.B} sub={`${st.presentStudents} học viên · học bù ${st.marks.B}`} tone="success" icon={UserCheck} />
+        <StatCard
+          label="Lượt nghỉ học"
+          value={st.marks.L + st.marks.A}
+          sub={`${st.absentStudents} học viên · phép ${st.marks.L} · không phép ${st.marks.A}`}
+          tone={st.marks.L + st.marks.A ? "warning" : undefined}
+          icon={UserX}
+        />
+        <StatCard
+          label="Sắp hết buổi"
+          value={st.low.length}
+          sub={st.low.length ? st.low.slice(0, 4).map((x) => x.name).join(", ") + (st.low.length > 4 ? "…" : "") : "Không có"}
+          tone={st.low.length ? "warning" : undefined}
+          icon={CircleAlert}
+        />
+        <StatCard label="Bảo lưu / nghỉ hẳn" value={`${st.hold} / ${st.left}`} sub="hiện tại" tone={st.hold + st.left ? "warning" : undefined} icon={CirclePause} />
+        <StatCard label="GV đi trễ" value={`${late.length} lượt`} sub={`Trừ lương ${money(lateSum)}`} tone={late.length ? "danger" : undefined} icon={Clock} />
+      </StatGroup>
+    </div>
   )
 }
 

@@ -25,6 +25,7 @@ export const TABLES = {
   profiles: "profiles",
   posts: "posts",
   expenses: "expenses",
+  incomes: "incomes",
   staffRates: "staff_rates",
   commissions: "commissions",
   payeeAccounts: "payee_accounts",

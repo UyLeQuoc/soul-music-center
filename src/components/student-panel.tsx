@@ -10,7 +10,7 @@ import { useMakeRenew } from "@/components/fees/invoice-forms"
 import { CourseReportDialog } from "@/components/students/course-report"
 import { StatusDialog, StudentStatusBadge } from "@/components/students/status"
 import { MARK_LABEL } from "@/lib/constants"
-import { invoiceKind, live, sessionTeacherId, sourceOf } from "@/lib/domain"
+import { TRIAL_SUBJECT, invoiceKind, live, sessionTeacherId, sourceOf } from "@/lib/domain"
 import { DAYS, money, phoneFmt, today, vd, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import { cn } from "@/lib/utils"
@@ -23,6 +23,17 @@ export function useStudentPanel() {
   const v = useContext(Ctx)
   if (!v) throw new Error("useStudentPanel ngoài StudentPanelProvider")
   return v
+}
+
+/** Nhãn cạnh tên khi học viên học trải nghiệm ghép vào lớp nhóm, để biết ai là HV trải nghiệm trong lớp. */
+export function TrialTag({ id }: { id: string }) {
+  const m = useM()
+  if (m.student(id)?.subject !== TRIAL_SUBJECT) return null
+  return (
+    <Badge tone="primary" className="ml-1.5 h-5 px-1.5 align-middle text-[11px]">
+      Trải nghiệm
+    </Badge>
+  )
 }
 
 /** Tên học viên bấm được → mở hồ sơ. Dùng thay cho chữ tên trơn ở mọi bảng, danh sách. */
@@ -208,6 +219,12 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
           <dd>{s.parent || <span className="text-muted">—</span>}</dd>
           <dt className="text-muted">Nguồn</dt>
           <dd>{sourceOf(m, s) ? <PlatformLabel name={sourceOf(m, s)} /> : <span className="text-muted">—</span>}</dd>
+          {s.referrer ? (
+            <>
+              <dt className="text-muted">Người giới thiệu</dt>
+              <dd className="text-pretty">{s.referrer}</dd>
+            </>
+          ) : null}
           <dt className="text-muted">Năm đăng ký</dt>
           <dd>{s.reg_year || <span className="text-muted">—</span>}</dd>
         </dl>

@@ -19,13 +19,13 @@ import { ConfirmDialog, FormDialog } from "@/components/form-dialog"
 import { PeriodBar, usePeriod } from "@/components/period-bar"
 import { DataTable } from "@/components/reports/data-table"
 import { useAuth } from "@/lib/auth"
-import { EXPENSE_CATS } from "@/lib/constants"
+import { EXPENSE_CATS, INCOME_CATS, SALARY_STAFF, SALARY_TEACHER, SUBJECTS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { addMonths, financeReport, live, type PayRowV5 } from "@/lib/domain"
 import type { Commission } from "@/lib/types"
 import { byName, hoursFmt, matches, money, today, vd, vMonth } from "@/lib/format"
 import { useM } from "@/lib/model-context"
-import type { Expense } from "@/lib/types"
+import type { Expense, Income } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PersonAvatar } from "@/components/person-avatar"
 
@@ -412,7 +412,8 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
   const isMonth = period.p === "m"
   const curMonth = period.d.slice(0, 7)
   const prevMonth = addMonths(period.d, -1).slice(0, 7)
-  const toCopy = live(m.db.expenses).filter((x) => x.expense_date.startsWith(prevMonth))
+  /* Lương nhập tay mỗi tháng một khác: không sao chép */
+  const toCopy = live(m.db.expenses).filter((x) => x.expense_date.startsWith(prevMonth) && x.category !== SALARY_TEACHER && x.category !== SALARY_STAFF)
   const defaultDate = today() >= period.a && today() <= period.b ? today() : period.a
   const menu = (x: Expense) => (
     <DropdownMenu>
@@ -434,8 +435,8 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
   return (
     <Card>
       <CardHeader icon={ReceiptText}
-        title={`Chi phí khác — ${label}`}
-        description="Mặt bằng, điện nước, văn phòng, sửa chữa… Chi phí bài đăng quảng cáo ở mục Marketing tự cộng vào Tài chính."
+        title={`Chi phí nhập tay — ${label}`}
+        description="Mặt bằng, điện nước, văn phòng, sửa chữa… và lương GV / NV của các tháng chưa điểm danh, chấm ca trên app. Chi phí bài đăng quảng cáo ở mục Marketing tự cộng vào Tài chính."
       />
       <div className="flex flex-col gap-2 px-4 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-5">
         {periodRows.length ? (
@@ -508,6 +509,7 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
               type: "select",
               half: true,
               options: [...new Set([...EXPENSE_CATS, ...(edit !== "new" ? [edit.category] : [])])].map((c) => ({ value: c, label: c })),
+              hint: "Lương GV / NV: chỉ nhập cho tháng chưa điểm danh, chấm ca trên app",
             },
             { key: "amount", label: "Số tiền", type: "money", required: true },
             { key: "note", label: "Ghi chú", placeholder: "Tiền mặt bằng tháng 12" },
@@ -515,6 +517,15 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
           submitLabel={edit === "new" ? "Thêm chi phí" : "Lưu"}
           onSubmit={async (v) => {
             if (!Number(v.amount)) return "Nhập số tiền lớn hơn 0"
+            const cat = String(v.category)
+            if (cat === SALARY_TEACHER || cat === SALARY_STAFF) {
+              /* Tháng đã có lương tự tính (điểm danh / ca làm) thì không cho nhập thêm: tránh cộng hai lần */
+              const ym = String(v.expense_date).slice(0, 7)
+              const f = financeReport(m, `${ym}-01`, `${ym}-31`)
+              const calc = cat === SALARY_TEACHER ? f.teacherPayCalc : f.staffWageCalc
+              if (calc > 0)
+                return `${vMonth(ym)} app đã tự tính ${cat.toLowerCase()} ${money(calc)} từ ${cat === SALARY_TEACHER ? "điểm danh" : "ca làm"}. Nhập thêm ở đây sẽ bị cộng hai lần; sửa lương ở bảng lương phía trên.`
+            }
             await mut.save(
               "expenses",
               {
@@ -547,6 +558,125 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
   )
 }
 
+/** Khoản thu nhập tay: ngoài phiếu học phí, hoặc học phí của các tháng trước khi dùng app. */
+function OtherIncome({ rows, label, period }: { rows: Income[]; label: string; period: ReturnType<typeof usePeriod> }) {
+  const mut = useMutations()
+  const [edit, setEdit] = useState<Income | "new" | null>(null)
+  const defaultDate = today() >= period.a && today() <= period.b ? today() : period.a
+  const total = rows.reduce((a, x) => a + (Number(x.amount) || 0), 0)
+  const menu = (x: Income) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`Thao tác cho khoản thu ${x.category}`}>
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem onSelect={() => setEdit(x)}>
+          <Pencil /> Sửa
+        </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={() => void mut.trash("incomes", x.id, "khoản thu")}>
+          <Trash2 /> Xoá
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  return (
+    <Card>
+      <CardHeader
+        icon={HandCoins}
+        title={`Khoản thu nhập tay — ${label}`}
+        description="Tiền thu ngoài phiếu học phí (bán nhạc cụ, sự kiện…) hoặc học phí của các tháng trước khi dùng app. Cộng vào doanh thu."
+      />
+      <div className="flex flex-col gap-2 px-4 pt-3 sm:flex-row sm:items-center sm:px-5">
+        <p className="text-sm text-muted sm:flex-1">{rows.length ? `${rows.length} khoản · tổng ${money(total)}` : ""}</p>
+        <Button variant="default" onClick={() => setEdit("new")}>
+          <Plus /> Thêm khoản thu
+        </Button>
+      </div>
+      <DataTable
+        className="mt-3"
+        rows={rows}
+        rowKey={(x) => x.id}
+        empty="Chưa có khoản thu nhập tay nào trong kỳ này."
+        cols={[
+          { key: "d", head: "Ngày", cell: (x) => vd(x.income_date), className: "whitespace-nowrap" },
+          { key: "c", head: "Loại thu", cell: (x) => <span className="font-medium">{x.category}</span> },
+          { key: "s", head: "Môn", cell: (x) => x.subject || <span className="text-muted">—</span> },
+          { key: "a", head: "Số tiền", cell: (x) => money(x.amount), align: "right" },
+          { key: "n", head: "Ghi chú", cell: (x) => (x.note ? <span className="line-clamp-1">{x.note}</span> : <span className="text-muted">—</span>) },
+          { key: "x", head: <span className="sr-only">Thao tác</span>, cell: menu, align: "right", className: "w-12" },
+        ]}
+        mobile={(x) => (
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-pretty">
+                {x.category}
+                {x.subject ? <span className="font-normal text-muted"> · {x.subject}</span> : null}
+              </p>
+              <p className="text-xs text-pretty text-muted">
+                {vd(x.income_date)}
+                {x.note ? ` · ${x.note}` : ""}
+              </p>
+            </div>
+            <span className="shrink-0 text-sm tabular-nums">{money(x.amount)}</span>
+            {menu(x)}
+          </div>
+        )}
+      />
+      {edit ? (
+        <FormDialog
+          open
+          onOpenChange={(v) => !v && setEdit(null)}
+          title={edit === "new" ? "Thêm khoản thu" : "Sửa khoản thu"}
+          initial={
+            edit === "new"
+              ? { income_date: defaultDate, category: INCOME_CATS[0], subject: "", amount: 0, note: "" }
+              : { income_date: edit.income_date, category: edit.category, subject: edit.subject, amount: edit.amount, note: edit.note }
+          }
+          fields={[
+            { key: "income_date", label: "Ngày thu", type: "date", required: true, half: true },
+            {
+              key: "category",
+              label: "Loại thu",
+              type: "select",
+              half: true,
+              options: [...new Set([...INCOME_CATS, ...(edit !== "new" ? [edit.category] : [])])].map((c) => ({ value: c, label: c })),
+            },
+            {
+              key: "subject",
+              label: "Môn học",
+              type: "select",
+              half: true,
+              allowEmpty: "Không theo môn",
+              options: SUBJECTS.filter((x) => x !== "Khác").map((x) => ({ value: x, label: x })),
+              hint: "Học phí thì chọn môn để tính vào doanh thu theo môn",
+            },
+            { key: "amount", label: "Số tiền", type: "money", required: true, half: true },
+            { key: "note", label: "Ghi chú", placeholder: "Học phí Piano nhóm tháng 3 (sổ cũ)" },
+          ]}
+          submitLabel={edit === "new" ? "Thêm khoản thu" : "Lưu"}
+          onSubmit={async (v) => {
+            if (!Number(v.amount)) return "Nhập số tiền lớn hơn 0"
+            await mut.save(
+              "incomes",
+              {
+                ...(edit === "new" ? { meta: {} } : edit),
+                income_date: String(v.income_date),
+                category: String(v.category),
+                subject: String(v.subject ?? ""),
+                amount: Number(v.amount) || 0,
+                note: String(v.note ?? ""),
+              } as Record<string, unknown>,
+              edit === "new" ? "Đã thêm khoản thu" : "Đã lưu",
+            )
+          }}
+        />
+      ) : null}
+    </Card>
+  )
+}
+
 type FinView = "tong-quan" | "bao-cao"
 
 function Overview({ period }: { period: ReturnType<typeof usePeriod> }) {
@@ -558,7 +688,7 @@ function Overview({ period }: { period: ReturnType<typeof usePeriod> }) {
   return (
     <>
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label={`Tổng kết ${period.label}`}>
-        <StatCard label="Doanh thu" value={<AnimatedNumber value={f.revenue} money />} sub={`${period.label} · phiếu đã thu`} tone="success" icon={TrendingUp} onClick={() => setDrill("rev")} />
+        <StatCard label="Doanh thu" value={<AnimatedNumber value={f.revenue} money />} sub={`${period.label} · phiếu đã thu${f.incomeTotal ? ` + thu nhập tay ${money(f.incomeTotal)}` : ""}`} tone="success" icon={TrendingUp} onClick={() => setDrill("rev")} />
         <StatCard
           label="Tổng chi phí"
           value={<AnimatedNumber value={f.cost} money />}
@@ -627,6 +757,7 @@ function Overview({ period }: { period: ReturnType<typeof usePeriod> }) {
       <StaffPay rows={f.staffRows} label={period.label} month={month} />
       <ManualCommissions label={period.label} period={period} />
       <CommissionDetails details={f.commissionDetails} />
+      <OtherIncome rows={f.incomes} label={period.label} period={period} />
       <OtherCosts rows={f.expenses} label={period.label} period={period} />
       <FinanceDrilldown k={drill} onOpen={setDrill} a={period.a} b={period.b} label={period.label} />
     </>

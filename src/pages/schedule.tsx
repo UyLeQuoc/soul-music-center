@@ -2,9 +2,9 @@
    chỗ trống từng lớp. Mỗi dòng chỉ chữ + một nút ⋯: Đổi GV ngày đó (dạy thay / lớp nghỉ cho đúng NGÀY của tuần
    đang xem, lịch các tuần khác giữ nguyên), Ghi chú, Sửa, Xoá.
    Lớp trùng phòng (trừ "Tại nhà") hoặc trùng GV cùng giờ có nhãn cảnh báo ngay trên dòng và trên đầu ngày. */
-import { Fragment, useMemo, useState } from "react"
+import { Fragment, useMemo, useState, type MouseEvent } from "react"
 import { useSearchParams } from "react-router"
-import { AlertTriangle, CalendarPlus, CalendarX2, ChevronRight, ChevronsDownUp, ChevronsUpDown, MoreHorizontal, Pencil, Plus, Repeat, Repeat2, StickyNote, Trash2, Undo2 } from "lucide-react"
+import { AlertTriangle, CalendarPlus, CalendarX2, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardCheck, MoreHorizontal, Pencil, Plus, Repeat, Repeat2, StickyNote, Trash2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -14,8 +14,10 @@ import { ALL, ClearFilters, FilterBar, FilterSelect, useUrlFilters } from "@/com
 import { FormDialog, type Values } from "@/components/form-dialog"
 import { ClassFormDialog } from "@/components/schedule/class-form"
 import { MakeupBadge } from "@/components/schedule/shared"
-import { AvatarStack, StudentLink } from "@/components/student-panel"
-import { MAX_GROUP, SUBJECTS, TEACHER_STATUS_LABEL, subjectDot } from "@/lib/constants"
+import { ClassAttendance, classProgress } from "@/components/attendance/class-attendance"
+import { useNow } from "@/components/overview/use-now"
+import { AvatarStack, StudentLink, TrialTag } from "@/components/student-panel"
+import { MAX_GROUP, SUBJECTS, TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { capacity, effectiveTeacherStatus, freeSlots, isFull, onDay, regularClasses, sessionTeacherId, studentNames, subList, type Model } from "@/lib/domain"
 import { DAYS, byName, matches, parseDate, shiftDate, timeToMin, today, vd, vdShort, weekRange, WEEK_ORDER } from "@/lib/format"
@@ -104,18 +106,63 @@ function TeacherText({ c, date }: { c: ClassRow; date: string }) {
   )
 }
 
+/** "2/4 · còn 2 chỗ" — chỗ của lớp, đi cùng môn học như cột môn ở bảng cũ. */
 function SlotText({ c }: { c: ClassRow }) {
+  if (c.is_makeup) return <span className="text-muted tabular-nums">{c.student_ids.length} HV</span>
   const n = c.student_ids.length
   const cap = capacity(c)
   const f = freeSlots(c)
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-sm whitespace-nowrap tabular-nums">
+    <span className="whitespace-nowrap tabular-nums">
       <span className="text-muted">
         {n}/{cap}
       </span>
-      {f > 0 ? <Badge tone="success">còn {f} chỗ</Badge> : <span className="text-xs text-muted">{c.is_full && cap - n > 0 ? "full" : "đầy"}</span>}
+      {f > 0 ? <span className="font-medium text-[var(--success)]"> · còn {f} chỗ</span> : <span className="text-muted"> · {c.is_full && cap - n > 0 ? "full" : "đầy"}</span>}
     </span>
   )
+}
+
+/** Nút điểm danh của dòng lớp: cho biết đã điểm danh chưa, bấm để mở / đóng khung điểm danh ngay dưới dòng. */
+function AttendanceToggle({ c, date, open, onToggle, className }: { c: ClassRow; date: string; open: boolean; onToggle: () => void; className?: string }) {
+  const m = useM()
+  const now = useNow()
+  const { total, done, complete } = classProgress(m, date, c)
+  const started = date < now.date || (date === now.date && (timeToMin(c.start_time) ?? 0) <= now.minutes)
+  const [tone, icon, label] = complete
+    ? ["border-transparent bg-[var(--success-bg)] text-[var(--success)]", <Check key="i" aria-hidden />, "Đã xong"]
+    : done
+      ? ["border-transparent bg-[var(--warning-bg)] text-[var(--warning)]", <ClipboardCheck key="i" aria-hidden />, `${done}/${total}`]
+      : started
+        ? ["border-[var(--warning)]/45 bg-surface text-[var(--warning)] hover:bg-[var(--warning-bg)]", <ClipboardCheck key="i" aria-hidden />, "Điểm danh"]
+        : ["border-border-strong bg-surface text-foreground/75 hover:bg-button-hover hover:text-foreground", <ClipboardCheck key="i" aria-hidden />, "Điểm danh"]
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={`${open ? "Đóng" : "Mở"} điểm danh ${c.subject} ${c.start_time}${complete ? ", đã điểm danh xong" : done ? `, đã điểm danh ${done}/${total}` : ""}`}
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+      className={cn(
+        "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium whitespace-nowrap transition-colors max-sm:h-10 [&_svg]:size-4 [&_svg]:shrink-0",
+        tone,
+        open && "ring-2 ring-primary/25",
+        className,
+      )}
+    >
+      {icon}
+      <span className="tabular-nums">{label}</span>
+      <ChevronDown className={cn("opacity-60 transition-transform duration-200", open && "rotate-180")} aria-hidden />
+    </button>
+  )
+}
+
+/** Bấm vào dòng (trừ khi bấm nút, tên học viên, menu) cũng mở / đóng điểm danh. */
+const rowClick = (toggle: () => void) => (e: MouseEvent) => {
+  if ((e.target as HTMLElement).closest("button,a,input,select,textarea,[role=menuitem],[role=dialog],[role=listbox]")) return
+  if (window.getSelection()?.toString()) return
+  toggle()
 }
 
 /** Một nút ⋯ cho mỗi buổi: đổi GV đúng ngày đó, ghi chú, sửa, xoá. */
@@ -158,6 +205,7 @@ function StudentLinks({ c, sep = " - " }: { c: ClassRow; sep?: string }) {
         <Fragment key={id}>
           {i ? sep : null}
           <StudentLink id={id} className="inline" />
+          <TrialTag id={id} />
         </Fragment>
       ))}
     </>
@@ -176,6 +224,16 @@ function NoteText({ c }: { c: ClassRow }) {
 
 /* ---------- Một thứ trong tuần (đóng / mở) ---------- */
 type RowHandlers = { onEdit: (c: ClassRow) => void; onTeacher: (c: ClassRow, date: string) => void; onNote: (c: ClassRow) => void }
+
+/** Khung điểm danh mở ngay dưới dòng lớp (dùng chung phần điểm danh với trang Điểm danh). */
+function AttendancePanel({ c, date, onClose }: { c: ClassRow; date: string; onClose: () => void }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-surface">
+      <ClassAttendance c={c} date={date} onCollapse={onClose} />
+    </div>
+  )
+}
+
 function DayCard({ weekday, date, list, clashes, open, onToggle, handlers }: {
   weekday: number
   date: string
@@ -185,21 +243,28 @@ function DayCard({ weekday, date, list, clashes, open, onToggle, handlers }: {
   onToggle: () => void
   handlers: RowHandlers
 }) {
+  const m = useM()
   const free = list.reduce((a, c) => a + freeSlots(c), 0)
   const isToday = date === today()
   const clashCount = list.filter((c) => clashes.get(c.id)?.room || clashes.get(c.id)?.teacher).length
-  /* Một dòng chữ liền: dấu "·" dính chữ trước (nbsp), không rơi xuống đầu dòng. */
-  const line2 = (c: ClassRow, mobile: boolean) => {
-    const parts = [c.subject, mobile ? "" : c.level, mobile ? c.room : ""].filter(Boolean)
-    return (
-      <span className="block text-xs text-pretty text-muted">
-        <span className={cn("mr-1.5 inline-block size-2 rounded-full align-middle", subjectDot(c.subject))} aria-hidden />
-        <span className="text-foreground/80">{parts[0]}</span>
-        {parts.slice(1).map((x) => ` · ${x}`).join("")}
-      </span>
-    )
-  }
+  /* Lớp đang mở khung điểm danh (mở nhiều lớp cùng lúc được). */
+  const [att, setAtt] = useState<Set<string>>(() => new Set())
+  const toggleAtt = (id: string) =>
+    setAtt((x) => {
+      const n = new Set(x)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const doneCount = date <= today() ? list.filter((c) => classProgress(m, date, c).complete).length : 0
   const menu = (c: ClassRow) => <ClassMenu c={c} date={date} onEdit={() => handlers.onEdit(c)} onTeacher={() => handlers.onTeacher(c, date)} onNote={() => handlers.onNote(c)} />
+  const badges = (c: ClassRow) =>
+    c.is_makeup || clashes.get(c.id)?.room || clashes.get(c.id)?.teacher ? (
+      <span className="mt-1 flex flex-wrap items-start gap-1">
+        <MakeupBadge c={c} />
+        <ClashBadges clash={clashes.get(c.id)} />
+      </span>
+    ) : null
   return (
     <Card className="@container overflow-hidden">
       <button
@@ -222,92 +287,139 @@ function DayCard({ weekday, date, list, clashes, open, onToggle, handlers }: {
               <AlertTriangle className="size-3" aria-hidden /> {clashCount} trùng
             </Badge>
           ) : null}
-          {free ? <Badge tone="success">còn {free} chỗ</Badge> : <span className="text-xs text-muted">hết chỗ</span>}
+          {date <= today() ? (
+            doneCount === list.length ? (
+              <Badge tone="success">
+                <Check className="size-3" aria-hidden /> Đã điểm danh
+              </Badge>
+            ) : (
+              <span className="text-xs whitespace-nowrap text-muted tabular-nums">
+                Điểm danh {doneCount}/{list.length}
+              </span>
+            )
+          ) : free ? (
+            <Badge tone="success">còn {free} chỗ</Badge>
+          ) : (
+            <span className="text-xs text-muted">hết chỗ</span>
+          )}
         </span>
       </button>
 
       {open ? (
         <>
-          {/* Desktop, tablet: bảng chỉ chữ, mỗi dòng một nút ⋯ */}
-          <div className="hidden sm:block">
+          {/* Màn rộng: bảng theo thứ tự cột của bảng lịch cũ — Học viên · Môn · Giờ · Phòng · Giáo viên — thêm cột Điểm danh. */}
+          <div className="hidden @4xl:block">
             <table className="w-full table-fixed border-collapse text-sm">
               <thead>
                 <tr>
-                  <Th className="w-32">Giờ</Th>
+                  <Th className="w-10 text-center">#</Th>
                   <Th>Học viên</Th>
-                  <Th className="w-36">Slot</Th>
-                  <Th className="hidden w-20 @3xl:table-cell">Phòng</Th>
-                  <Th className="w-48">Giáo viên</Th>
+                  <Th className="w-36">Môn học</Th>
+                  <Th className="w-28">Giờ học</Th>
+                  <Th className="w-24">Phòng</Th>
+                  <Th className="w-36">Giáo viên</Th>
+                  <Th className="w-36">Điểm danh</Th>
                   <Th className="w-12">
                     <span className="sr-only">Thao tác</span>
                   </Th>
                 </tr>
               </thead>
               <tbody>
-                {list.map((c) => (
-                  <tr key={c.id} className="[&:last-child>td]:border-b-0">
-                    <Td className="whitespace-nowrap tabular-nums">
-                      {c.start_time}–{c.end_time}
-                      {c.is_makeup || clashes.get(c.id)?.room || clashes.get(c.id)?.teacher ? (
-                        <span className="mt-1 flex flex-col items-start gap-1">
-                          <MakeupBadge c={c} />
-                          <ClashBadges clash={clashes.get(c.id)} />
-                        </span>
+                {list.map((c, i) => {
+                  const isOpen = att.has(c.id)
+                  return (
+                    <Fragment key={c.id}>
+                      <tr onClick={rowClick(() => toggleAtt(c.id))} className={cn("cursor-pointer transition-colors hover:bg-item-hover [&>td]:align-top", isOpen && "bg-item-hover [&>td]:border-b-0")}>
+                        <Td className="pt-3 text-center text-xs text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</Td>
+                        <Td className="min-w-0">
+                          <p className="text-sm font-medium text-pretty">
+                            <StudentLinks c={c} />
+                          </p>
+                          {c.note ? (
+                            <div className="mt-1">
+                              <NoteText c={c} />
+                            </div>
+                          ) : null}
+                        </Td>
+                        <Td>
+                          <Subject name={c.subject} className="font-medium" />
+                          <span className="mt-0.5 block text-xs text-pretty text-muted">
+                            {c.level ? `${c.level} · ` : ""}
+                            <SlotText c={c} />
+                          </span>
+                        </Td>
+                        <Td className="whitespace-nowrap tabular-nums">
+                          {c.start_time}–{c.end_time}
+                          {badges(c)}
+                        </Td>
+                        <Td>{c.room || <span className="text-muted">—</span>}</Td>
+                        <Td>
+                          <TeacherText c={c} date={date} />
+                        </Td>
+                        <Td className="py-2">
+                          <AttendanceToggle c={c} date={date} open={isOpen} onToggle={() => toggleAtt(c.id)} />
+                        </Td>
+                        <Td align="right" className="py-2">
+                          {menu(c)}
+                        </Td>
+                      </tr>
+                      {isOpen ? (
+                        <tr>
+                          <td colSpan={8} className="border-b border-border bg-item-hover px-4 pt-0 pb-4 sm:px-5">
+                            <div className="ml-6 max-w-3xl">
+                              <AttendancePanel c={c} date={date} onClose={() => toggleAtt(c.id)} />
+                            </div>
+                          </td>
+                        </tr>
                       ) : null}
-                    </Td>
-                    <Td className="min-w-0">
-                      <p className="text-sm text-pretty">
-                        <StudentLinks c={c} />
-                      </p>
-                      <div className="mt-0.5 flex flex-col gap-0.5">
-                        {line2(c, false)}
-                        {c.room ? <span className="text-xs text-muted @3xl:hidden">Phòng {c.room}</span> : null}
-                        <NoteText c={c} />
-                      </div>
-                    </Td>
-                    <Td>{c.is_makeup ? <span className="text-sm text-muted tabular-nums">{c.student_ids.length} HV</span> : <SlotText c={c} />}</Td>
-                    <Td className="hidden whitespace-nowrap @3xl:table-cell">{c.room || <span className="text-muted">—</span>}</Td>
-                    <Td>
-                      <TeacherText c={c} date={date} />
-                    </Td>
-                    <Td align="right">{menu(c)}</Td>
-                  </tr>
-                ))}
+                    </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>
 
-          {/* Điện thoại: danh sách dòng */}
-          <ul className="divide-y divide-border sm:hidden">
-            {list.map((c) => (
-              <li key={c.id} className="flex gap-3 px-4 py-3">
-                <span className="w-11 shrink-0 text-sm font-semibold tabular-nums">
-                  {c.start_time}
-                  <span className="block text-xs font-normal text-muted">{c.end_time}</span>
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <div className="flex min-w-0 items-start gap-2">
-                    <AvatarStack ids={c.student_ids} size={22} max={3} />
-                    <p className="min-w-0 text-sm text-pretty">
-                      <StudentLinks c={c} />
-                    </p>
-                  </div>
-                  {c.is_makeup || clashes.get(c.id)?.room || clashes.get(c.id)?.teacher ? (
-                    <span className="flex flex-wrap gap-1.5">
-                      <MakeupBadge c={c} />
-                      <ClashBadges clash={clashes.get(c.id)} />
+          {/* Màn hẹp: danh sách dòng; bấm dòng hoặc nút Điểm danh để mở khung ngay bên dưới */}
+          <ul className="divide-y divide-border @4xl:hidden">
+            {list.map((c) => {
+              const isOpen = att.has(c.id)
+              return (
+                <li key={c.id} className={cn(isOpen && "bg-item-hover")}>
+                  <div onClick={rowClick(() => toggleAtt(c.id))} className="flex cursor-pointer gap-3 px-4 py-3 transition-colors hover:bg-item-hover sm:px-5">
+                    <span className="w-11 shrink-0 text-sm font-semibold tabular-nums">
+                      {c.start_time}
+                      <span className="block text-xs font-normal text-muted">{c.end_time}</span>
                     </span>
-                  ) : null}
-                  <NoteText c={c} />
-                  <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1">{line2(c, true)}</div>
-                    {c.is_makeup ? null : <SlotText c={c} />}
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="flex min-w-0 items-start gap-2">
+                        <AvatarStack ids={c.student_ids} size={22} max={3} />
+                        <p className="min-w-0 flex-1 text-sm font-medium text-pretty">
+                          <StudentLinks c={c} />
+                        </p>
+                        <span className="-mt-1.5 -mr-2 shrink-0">{menu(c)}</span>
+                      </div>
+                      {badges(c)}
+                      <span className="text-xs text-pretty text-muted">
+                        <Subject name={c.subject} className="text-foreground/85" />
+                        {[c.level, c.room ? `Phòng ${c.room}` : ""].filter(Boolean).map((x) => `\u00a0· ${x}`).join("")}
+                        {"\u00a0· "}
+                        <SlotText c={c} />
+                      </span>
+                      <NoteText c={c} />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <TeacherText c={c} date={date} />
+                        <AttendanceToggle c={c} date={date} open={isOpen} onToggle={() => toggleAtt(c.id)} />
+                      </div>
+                    </div>
                   </div>
-                  <TeacherText c={c} date={date} />
-                </div>
-                {menu(c)}
-              </li>
-            ))}
+                  {isOpen ? (
+                    <div className="px-3 pb-3 sm:px-4">
+                      <AttendancePanel c={c} date={date} onClose={() => toggleAtt(c.id)} />
+                    </div>
+                  ) : null}
+                </li>
+              )
+            })}
           </ul>
         </>
       ) : null}
@@ -558,7 +670,7 @@ export default function SchedulePage() {
       {days.length ? (
         days.map((d) => (
           <DayCard
-            key={d.weekday}
+            key={d.date}
             weekday={d.weekday}
             date={d.date}
             list={d.list}

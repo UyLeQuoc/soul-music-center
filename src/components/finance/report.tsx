@@ -1,12 +1,13 @@
-/* Báo cáo tài chính (vFinR của app v8-1): tổng kết kỳ, biểu đồ theo tháng của năm, cơ cấu chi phí / doanh thu,
+/* Báo cáo tài chính (vFinR của app v8-1): tổng kết kỳ, hai biểu đồ tròn (doanh thu theo môn, cơ cấu chi phí, có %),
+   biểu đồ theo tháng của năm, các cơ cấu doanh thu khác,
    báo cáo kết quả kinh doanh so với kỳ trước (bấm dòng xem chi tiết), lưu chuyển tiền, công nợ phải thu. */
 import { PlatformIcon } from "@/components/platform-icon"
 import { useMemo, useState, type ReactNode } from "react"
 import { ArrowLeftRight, BarChart3, ChevronRight, CreditCard, FileBarChart, HandCoins, Megaphone, Music, PieChart, Receipt, TrendingDown, TrendingUp, Users, Wallet, type LucideIcon } from "lucide-react"
 import { AnimatedNumber, Card, CardHeader, StatCard, Subject, Td, Th } from "@/components/common"
-import { BarList, Donut, GroupedBarsLine, LineChart, type Part } from "@/components/charts/charts"
+import { BarList, Donut, GroupedBarsLine, LineChart, SERIES, SERIES_OTHER, type Part } from "@/components/charts/charts"
 import type { usePeriod } from "@/components/period-bar"
-import { subjectDot } from "@/lib/constants"
+import { SUBJECTS } from "@/lib/constants"
 import { financeReport, invoiceKind, live, periodRange, shiftPeriod, sourceOf, type Period } from "@/lib/domain"
 import { money, vd } from "@/lib/format"
 import { useM } from "@/lib/model-context"
@@ -93,8 +94,39 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
     const src = (s && sourceOf(m, s)) || "Chưa rõ"
     bySource.set(src, (bySource.get(src) ?? 0) + (Number(i.amount) || 0))
   }
+  /* Khoản thu nhập tay: có môn thì vào đúng môn, không thì vào "Khác" */
+  for (const x of C.incomes) {
+    const v = Number(x.amount) || 0
+    bySubject.set(x.subject || "Khác", (bySubject.get(x.subject || "Khác") ?? 0) + v)
+    byMethod.set("Khoản thu nhập tay", (byMethod.get("Khoản thu nhập tay") ?? 0) + v)
+  }
   const parts = (mp: Map<string, number>): Part[] => [...mp.entries()].map(([label, value]) => ({ label, value }))
-  const costParts: Part[] = C.lines.map(([label, value]) => ({ label, value }))
+  /* Màu theo thực thể, cố định (không theo thứ hạng): môn theo thứ tự SUBJECTS, chi phí theo nhóm dưới đây. */
+  const subjectParts: Part[] = (() => {
+    const known = SUBJECTS.filter((x) => x !== "Khác")
+    const out: Part[] = []
+    let other = 0
+    known.forEach((sub, i) => {
+      const v = bySubject.get(sub) ?? 0
+      if (v && i < SERIES.length) out.push({ label: sub, value: v, color: SERIES[i] })
+      else other += v
+    })
+    for (const [k, v] of bySubject) if (!known.includes(k)) other += v
+    if (other) out.push({ label: "Khác", value: other, color: SERIES_OTHER })
+    return out
+  })()
+  const cat = (k: string) => C.byCat.get(k) ?? 0
+  const namedCats = ["Mặt bằng", "Điện nước", "Marketing", "Internet / Điện thoại", "Chi tiêu văn phòng"]
+  const costParts: Part[] = [
+    { label: "Lương giáo viên", value: C.teacherPay, color: SERIES[0] },
+    { label: "Lương nhân viên (gồm hoa hồng)", value: C.staffTotal + C.commissionTotal, color: SERIES[1] },
+    { label: "Mặt bằng", value: cat("Mặt bằng"), color: SERIES[2] },
+    { label: "Điện nước", value: cat("Điện nước"), color: SERIES[3] },
+    { label: "Marketing", value: cat("Marketing") + C.postCost, color: SERIES[4] },
+    { label: "Internet / Điện thoại", value: cat("Internet / Điện thoại"), color: SERIES[5] },
+    { label: "Chi tiêu văn phòng", value: cat("Chi tiêu văn phòng"), color: SERIES[6] },
+    { label: "Khác", value: [...C.byCat.entries()].filter(([k]) => !namedCats.includes(k)).reduce((a, [, v]) => a + v, 0), color: SERIES_OTHER },
+  ]
   const people: Part[] = [
     ...C.payRows.map((r) => ({ label: `${r.t.name} (GV)`, value: r.pay - r.deduct })),
     ...C.staffRows.map((r) => ({ label: `${r.s.name} (NV)`, value: r.total })),
@@ -105,13 +137,14 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
   /* Báo cáo kết quả kinh doanh */
   const cats = [...new Set([...C.byCat.keys(), ...P.byCat.keys()])].filter((k) => (C.byCat.get(k) ?? 0) || (P.byCat.get(k) ?? 0))
   const pl: PLRow[] = [
-    { kind: "section", label: "I. Doanh thu (học phí đã thu)" },
+    { kind: "section", label: "I. Doanh thu" },
     { kind: "row", label: "Học phí đăng ký mới", c: C.revenueNew, p: P.revenueNew, k: "rnew" },
     { kind: "row", label: "Học phí gia hạn", c: C.revenueRenew, p: P.revenueRenew, k: "rren" },
+    ...(C.incomeTotal || P.incomeTotal ? [{ kind: "row", label: "Khoản thu khác (nhập tay)", c: C.incomeTotal, p: P.incomeTotal, k: "inc" } as PLRow] : []),
     { kind: "row", label: "Tổng doanh thu", c: C.revenue, p: P.revenue, k: "rev", bold: true },
     { kind: "section", label: "II. Chi phí" },
     { kind: "row", label: "Lương giáo viên", c: C.teacherPay, p: P.teacherPay, k: "gv", cost: true },
-    { kind: "row", label: "Lương nhân viên (theo giờ)", c: C.staffTotal, p: P.staffTotal, k: "nv", cost: true },
+    { kind: "row", label: "Lương nhân viên", c: C.staffTotal, p: P.staffTotal, k: "nv", cost: true },
     { kind: "row", label: "Hoa hồng nhân viên", c: C.commissionTotal, p: P.commissionTotal, k: "hh", cost: true },
     ...cats.map((k): PLRow => ({ kind: "row", label: k, c: C.byCat.get(k) ?? 0, p: P.byCat.get(k) ?? 0, k: `cat:${k}`, cost: true })),
     { kind: "row", label: "Marketing (bài đăng / quảng cáo / sự kiện)", c: C.postCost, p: P.postCost, k: "mk", cost: true },
@@ -141,27 +174,36 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
         <StatCard label="Công nợ phải thu" value={<AnimatedNumber value={recTotal} money />} sub={`${receivables.length} phiếu chưa thu`} tone={recTotal ? "warning" : undefined} icon={HandCoins} />
       </section>
 
-      <ChartCard icon={BarChart3} title={`Doanh thu, chi phí, lợi nhuận theo tháng — năm ${year}`} description="Rê chuột hoặc dùng phím mũi tên để xem từng tháng. Tháng đang chạy vẽ nhạt.">
-        {hasMonthly ? (
-          <GroupedBarsLine
-            labels={data.months}
-            bars={[
-              { name: "Doanh thu", values: data.rev },
-              { name: "Chi phí", values: data.cost },
-            ]}
-            line={{ name: "Lợi nhuận", values: data.profit }}
-            running={data.running}
-            ariaLabel={`Doanh thu và chi phí từng tháng năm ${year}`}
-          />
-        ) : (
-          <div className="flex min-h-48 flex-col items-center justify-center text-center">
-            <p className="text-sm font-medium">Chưa có doanh thu hay chi phí trong năm {year}</p>
-            <p className="mt-1 max-w-[45ch] text-sm text-pretty text-muted">Biểu đồ hiện sau phiếu thu tiền đầu tiên, hoặc khi có lương, chi phí phát sinh.</p>
-          </div>
-        )}
-      </ChartCard>
-
+      {/* Hai biểu đồ tròn: doanh thu chia theo môn, chi phí chia theo khoản (lương GV, NV, mặt bằng…), kèm % từng phần. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ChartCard icon={Music} title="Doanh thu theo môn học" description={`${period.label} · % trên tổng doanh thu`}>
+          <Donut items={subjectParts} totalLabel="Doanh thu" keepOrder />
+        </ChartCard>
+        <ChartCard icon={PieChart} title="Cơ cấu chi phí" description={`${period.label} · % trên tổng chi phí`}>
+          <Donut items={costParts} totalLabel="Chi phí" keepOrder />
+        </ChartCard>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <ChartCard icon={BarChart3} title={`Theo tháng — năm ${year}`} description="Doanh thu, chi phí và lợi nhuận. Rê chuột để xem từng tháng; tháng đang chạy vẽ nhạt." className="xl:col-span-2">
+          {hasMonthly ? (
+            <GroupedBarsLine
+              labels={data.months}
+              bars={[
+                { name: "Doanh thu", values: data.rev },
+                { name: "Chi phí", values: data.cost },
+              ]}
+              line={{ name: "Lợi nhuận", values: data.profit }}
+              running={data.running}
+              ariaLabel={`Doanh thu và chi phí từng tháng năm ${year}`}
+            />
+          ) : (
+            <div className="flex min-h-40 flex-col items-center justify-center text-center">
+              <p className="text-sm font-medium">Chưa có doanh thu hay chi phí trong năm {year}</p>
+              <p className="mt-1 max-w-[45ch] text-sm text-pretty text-muted">Biểu đồ hiện sau phiếu thu tiền đầu tiên, hoặc khi có lương, chi phí phát sinh.</p>
+            </div>
+          )}
+        </ChartCard>
         <ChartCard icon={TrendingUp} title={`Lợi nhuận luỹ kế — năm ${year}`}>
           {hasMonthly && data.months.length > 1 ? (
             <LineChart labels={data.months} values={data.cum} name="Luỹ kế" ariaLabel={`Lợi nhuận luỹ kế năm ${year}, hiện ${money(data.cum[data.cum.length - 1] ?? 0)}`} />
@@ -172,9 +214,9 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
             </div>
           )}
         </ChartCard>
-        <ChartCard icon={PieChart} title="Cơ cấu chi phí" description={period.label}>
-          {pieOrBars(costParts, "Chi phí")}
-        </ChartCard>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard icon={CreditCard} title="Doanh thu theo hình thức thu" description={period.label}>
           {pieOrBars(parts(byMethod), "Doanh thu")}
         </ChartCard>
@@ -187,13 +229,10 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
             totalLabel="Doanh thu"
           />
         </ChartCard>
-        <ChartCard icon={Music} title="Doanh thu theo môn học" description={period.label}>
-          <BarList items={parts(bySubject)} dot={subjectDot} />
-        </ChartCard>
         <ChartCard icon={Megaphone} title="Doanh thu theo nguồn học viên" description={period.label}>
           <BarList items={parts(bySource)} icon={(l) => <PlatformIcon name={l === "Chưa rõ" ? null : l} />} />
         </ChartCard>
-        <ChartCard icon={Users} title="Chi phí nhân sự" description={`${period.label} · lương GV đã trừ đi trễ, NV gồm hoa hồng`} className="lg:col-span-2">
+        <ChartCard icon={Users} title="Chi phí nhân sự" description={`${period.label} · lương GV đã trừ đi trễ, NV gồm hoa hồng`}>
           <BarList items={people} />
         </ChartCard>
       </div>
@@ -279,7 +318,7 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
               <li key={`${r.label}-${i}`}>
                 <button type="button" onClick={() => r.k && setDrill(r.k)} className="flex w-full cursor-pointer items-start gap-3 px-4 py-2.5 text-left">
                   <div className="min-w-0 flex-1">
-                    <p className={cn("truncate text-sm", r.bold && "font-semibold")}>{r.label}</p>
+                    <p className={cn("text-sm text-pretty", r.bold && "font-semibold")}>{r.label}</p>
                     <p className="text-xs text-muted tabular-nums">
                       Kỳ trước {money(r.p ?? 0)} · <Delta c={r.c ?? 0} p={r.p ?? 0} cost={r.cost} />
                     </p>
@@ -299,7 +338,7 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
           <ul className="mt-3 divide-y divide-border text-sm">
             {cash.map((x) => (
               <li key={x.label} className="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
-                <span className="min-w-0 truncate">Thu học phí — {x.label}</span>
+                <span className="min-w-0 text-pretty">Thu học phí — {x.label}</span>
                 <span className="shrink-0 text-[var(--success)] tabular-nums">+{money(x.value)}</span>
               </li>
             ))}

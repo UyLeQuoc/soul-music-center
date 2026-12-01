@@ -22,6 +22,7 @@ const SOURCES: [SoftTable, keyof ReturnType<typeof useM>["db"]][] = [
   ["staff_shifts", "staffShifts"],
   ["posts", "posts"],
   ["expenses", "expenses"],
+  ["incomes", "incomes"],
   ["marketing_events", "marketingEvents"],
   ["commissions", "commissions"],
 ]

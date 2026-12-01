@@ -1,6 +1,6 @@
 /* Logic nghiệp vụ, chuyển nguyên từ SOUL_DEMO_3-3.html (giữ đúng cách tính của app cũ).
    Dữ liệu nhỏ nên tính hết ở client, như bản cũ. */
-import { MAX_GROUP, SUBJECT_CODE } from "./constants.ts"
+import { MAX_GROUP, SALARY_STAFF, SALARY_TEACHER, SUBJECT_CODE } from "./constants.ts"
 import { noAccent, timeToMin, weekRange } from "./format.ts"
 import type {
   AttendanceSession,
@@ -19,6 +19,10 @@ export const live = <T extends { deleted_at?: string | null }>(a: T[]) => a.filt
 /** '1' = lớp 1 kèm 1, 'g' = lớp nhóm */
 export const classType = (c: { subject: string }) => (/1\/1/.test(c.subject) ? "1" : "g")
 export const capacity = (c: ClassRow) => (classType(c) === "1" ? 1 : MAX_GROUP)
+/** Học trải nghiệm ghép vào lớp nhóm (Piano nhóm, Guitar nhóm…), nên lớp nhóm nào cũng nhận học viên Trải nghiệm. */
+export const TRIAL_SUBJECT = "Trải nghiệm"
+export const classFitsSubject = (c: { subject: string }, subject: string) =>
+  c.subject === subject || (subject === TRIAL_SUBJECT && (c.subject === TRIAL_SUBJECT || (classType(c) === "g" && /nhóm/i.test(c.subject))))
 export const isFull = (c: ClassRow) => c.is_full || capacity(c) - c.student_ids.length <= 0
 export const freeSlots = (c: ClassRow) => (c.is_makeup || isFull(c) ? 0 : Math.max(0, capacity(c) - c.student_ids.length))
 export const classHours = (c: ClassRow) => {
@@ -641,34 +645,45 @@ export function marketingCost(m: Model, a: string, b: string) {
 
 /** Tài chính trong kỳ: doanh thu (phiếu đã thu), chi phí (GV, NV, chi phí khác, chi phí bài đăng), lợi nhuận. */
 export function financeReport(m: Model, a: string, b: string) {
-  const revenue = live(m.db.invoices).filter((i) => i.paid && inRange(i.paid_date, a, b)).reduce((x, i) => x + (Number(i.amount) || 0), 0)
+  const paidInvoices = live(m.db.invoices).filter((i) => i.paid && inRange(i.paid_date, a, b))
+  const revenueInvoices = paidInvoices.reduce((x, i) => x + (Number(i.amount) || 0), 0)
+  const revenueNew = paidInvoices.filter((i) => i.kind === "new").reduce((x, i) => x + (Number(i.amount) || 0), 0)
+  /* Khoản thu nhập tay: ngoài phiếu (bán nhạc cụ, sự kiện…) hoặc học phí trước khi dùng app */
+  const incomes = live(m.db.incomes ?? []).filter((x) => inRange(x.income_date, a, b)).sort((x, y) => y.income_date.localeCompare(x.income_date))
+  const incomeTotal = incomes.reduce((x, e) => x + (Number(e.amount) || 0), 0)
+  const revenue = revenueInvoices + incomeTotal
   const { payRows, late } = payReport(m, a, b)
   const teacherGross = payRows.reduce((x, r) => x + r.pay, 0)
   const teacherDeduct = payRows.reduce((x, r) => x + r.deduct, 0)
-  const teacherPay = teacherGross - teacherDeduct
-  const staffRows = staffPay(m, a, b)
-  const staffTotal = staffRows.reduce((x, r) => x + r.wage, 0)
-  const commissionTotal = staffRows.reduce((x, r) => x + r.commission, 0)
   const expenses = live(m.db.expenses).filter((x) => inRange(x.expense_date, a, b)).sort((x, y) => y.expense_date.localeCompare(x.expense_date))
+  const sumCat = (cat: string) => expenses.filter((x) => x.category === cat).reduce((x, e) => x + (Number(e.amount) || 0), 0)
+  /* Lương nhập tay ở Chi phí (tháng chưa điểm danh / chấm ca trên app) cộng vào dòng lương, không vào "chi phí khác" */
+  const teacherPayManual = sumCat(SALARY_TEACHER)
+  const staffPayManual = sumCat(SALARY_STAFF)
+  const teacherPayCalc = teacherGross - teacherDeduct
+  const teacherPay = teacherPayCalc + teacherPayManual
+  const staffRows = staffPay(m, a, b)
+  const staffWageCalc = staffRows.reduce((x, r) => x + r.wage, 0)
+  const staffTotal = staffWageCalc + staffPayManual
+  const commissionTotal = staffRows.reduce((x, r) => x + r.commission, 0)
+  const otherExpenses = expenses.filter((x) => x.category !== SALARY_TEACHER && x.category !== SALARY_STAFF)
   const byCat = new Map<string, number>()
-  for (const x of expenses) byCat.set(x.category, (byCat.get(x.category) ?? 0) + (Number(x.amount) || 0))
+  for (const x of otherExpenses) byCat.set(x.category, (byCat.get(x.category) ?? 0) + (Number(x.amount) || 0))
   const mk = marketingCost(m, a, b)
   const postCost = mk.total
-  const other = expenses.reduce((x, e) => x + (Number(e.amount) || 0), 0) + postCost
+  const other = otherExpenses.reduce((x, e) => x + (Number(e.amount) || 0), 0) + postCost
   const cost = teacherPay + staffTotal + commissionTotal + other
-  const paidInvoices = live(m.db.invoices).filter((i) => i.paid && inRange(i.paid_date, a, b))
-  const revenueNew = paidInvoices.filter((i) => i.kind === "new").reduce((x, i) => x + (Number(i.amount) || 0), 0)
   const lines: [string, number][] = [
     ["Lương giáo viên", teacherPay],
-    ["Lương nhân viên (theo giờ)", staffTotal],
+    ["Lương nhân viên", staffTotal],
     ["Hoa hồng nhân viên", commissionTotal],
     ...[...byCat.entries()].filter(([, v]) => v),
     ...(postCost ? ([["Marketing (bài đăng / quảng cáo / sự kiện)", postCost]] as [string, number][]) : []),
   ]
   return {
-    revenue, revenueNew, revenueRenew: revenue - revenueNew, paidInvoices, byCat,
-    payRows, late, teacherGross, teacherDeduct, teacherPay,
-    staffRows, staffTotal, commissionTotal, commissionDetails: staffRows.details,
+    revenue, revenueInvoices, revenueNew, revenueRenew: revenueInvoices - revenueNew, incomes, incomeTotal, paidInvoices, byCat,
+    payRows, late, teacherGross, teacherDeduct, teacherPay, teacherPayCalc, teacherPayManual,
+    staffRows, staffTotal, staffWageCalc, staffPayManual, commissionTotal, commissionDetails: staffRows.details,
     expenses, postCost, marketing: mk, other, cost, profit: revenue - cost, lines,
   }
 }

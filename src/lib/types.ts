@@ -100,6 +100,8 @@ export interface Student extends SoftRow {
   /** GV dạy học viên lúc bảo lưu / nghỉ, để đánh giá giữ chân */
   left_teacher_ids: string[]
   source: string
+  /** Người giới thiệu (học viên, phụ huynh, người quen…), nếu có */
+  referrer: string
 }
 
 export interface ClassRow extends SoftRow {
@@ -200,6 +202,16 @@ export interface Expense extends SoftRow {
   note: string
 }
 
+/** Khoản thu ngoài phiếu học phí (bán nhạc cụ, sự kiện…) hoặc học phí trước khi dùng app. Chỉ quản trị viên (RLS). */
+export interface Income extends SoftRow {
+  income_date: string
+  category: string
+  /** Môn học (nếu là học phí nhập tay), để tính vào doanh thu theo môn */
+  subject: string
+  amount: number
+  note: string
+}
+
 /** Lương/giờ nhân viên, chỉ quản trị viên đọc được. */
 export interface StaffRate {
   staff_id: string
@@ -265,6 +277,7 @@ export interface Db {
   profiles: Profile[]
   posts: Post[]
   expenses: Expense[]
+  incomes: Income[]
   staffRates: StaffRate[]
   commissions: Commission[]
   payeeAccounts: PayeeAccount[]
@@ -284,5 +297,6 @@ export type SoftTable =
   | "staff_shifts"
   | "posts"
   | "expenses"
+  | "incomes"
   | "commissions"
   | "marketing_events"

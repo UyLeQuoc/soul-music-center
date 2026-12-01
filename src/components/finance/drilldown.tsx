@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Badge } from "@/components/common"
+import { SALARY_STAFF, SALARY_TEACHER } from "@/lib/constants"
 import {
   classHours,
   classType,
@@ -111,7 +112,8 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
 
   if (k === "rev" || k === "rnew" || k === "rren") {
     const L = C.paidInvoices.filter((i) => k === "rev" || (k === "rnew") === (i.kind === "new")).sort((x, y) => (y.paid_date ?? "").localeCompare(x.paid_date ?? ""))
-    total = L.reduce((x, i) => x + (Number(i.amount) || 0), 0)
+    const inc = k === "rev" ? C.incomes : []
+    total = L.reduce((x, i) => x + (Number(i.amount) || 0), 0) + inc.reduce((x, i) => x + (Number(i.amount) || 0), 0)
     title = k === "rev" ? "Doanh thu — từng nguồn thu" : k === "rnew" ? "Học phí đăng ký mới" : "Học phí gia hạn"
     const bySubject = new Map<string, number>()
     const byMethod = new Map<string, number>()
@@ -126,6 +128,7 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
       add(byAdvisor, i.advisor || "Chưa ghi", i.amount)
       add(byStudent, s?.name || "(đã xoá)", i.amount)
     }
+    for (const x of inc) add(bySubject, x.subject || "Không theo môn", x.amount)
     body = (
       <>
         {k === "rev" ? (
@@ -133,6 +136,7 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
             <ul className="-mx-2">
               <LinkRow label="Đăng ký mới" value={C.revenueNew} total={total} onClick={() => onOpen("rnew")} />
               <LinkRow label="Gia hạn" value={C.revenueRenew} total={total} onClick={() => onOpen("rren")} />
+              {C.incomeTotal ? <LinkRow label="Khoản thu khác (nhập tay)" value={C.incomeTotal} total={total} onClick={() => onOpen("inc")} /> : null}
             </ul>
           </Section>
         ) : null}
@@ -205,26 +209,39 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
       rows.push({ key: x.id, d: x.shift_date, title: <>{t.name} <span className="text-muted">· {x.note || "Ca khác"}</span></>, sub: `${vd(x.shift_date)} · ${x.kind === "1" ? "1/1" : "Nhóm"} · ${hoursFmt(Number(x.hours) || 0)}h × ${money(rt)}`, amount: (Number(x.hours) || 0) * rt })
     }
     const byTeacher = new Map(C.payRows.map((r) => [r.t.name, r.pay - r.deduct]))
+    const manual = C.expenses.filter((x) => x.category === SALARY_TEACHER)
+    if (manual.length) byTeacher.set("Nhập tay ở Chi phí", C.teacherPayManual)
     body = (
       <>
         <Section title="Theo giáo viên (thực nhận)">
           <SumList data={byTeacher} total={total} />
         </Section>
+        {manual.length ? (
+          <Section title="Lương nhập tay ở Chi phí">
+            <Rows rows={manual.map((x) => ({ key: x.id, title: vd(x.expense_date), sub: x.note || undefined, amount: x.amount }))} />
+          </Section>
+        ) : null}
         <Section title={`Chi tiết ${rows.length} buổi dạy`}>
           <Rows rows={rows.sort((x, y) => y.d.localeCompare(x.d))} />
         </Section>
       </>
     )
   } else if (k === "nv") {
-    title = "Lương nhân viên (theo giờ)"
+    title = "Lương nhân viên"
     total = C.staffTotal
+    const manual = C.expenses.filter((x) => x.category === SALARY_STAFF)
     const rateOf = new Map(m.db.staffRates.map((r) => [r.staff_id, Number(r.hourly_rate) || 0]))
     const shifts = live(m.db.staffShifts).filter((x) => inR(x.shift_date, a, b)).sort((x, y) => y.shift_date.localeCompare(x.shift_date))
     body = (
       <>
         <Section title="Theo nhân viên">
-          <SumList data={new Map(C.staffRows.map((r) => [r.s.name, r.wage]))} total={total} />
+          <SumList data={new Map([...C.staffRows.map((r): [string, number] => [r.s.name, r.wage]), ...(manual.length ? [["Nhập tay ở Chi phí", C.staffPayManual] as [string, number]] : [])])} total={total} />
         </Section>
+        {manual.length ? (
+          <Section title="Lương nhập tay ở Chi phí">
+            <Rows rows={manual.map((x) => ({ key: x.id, title: vd(x.expense_date), sub: x.note || undefined, amount: x.amount }))} />
+          </Section>
+        ) : null}
         <Section title={`Chi tiết ${shifts.length} ca làm`}>
           <Rows
             rows={shifts.map((x) => {
@@ -270,6 +287,21 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
       <Section title={`${L.length} khoản chi`}>
         <Rows rows={L.map((x) => ({ key: x.id, title: vd(x.expense_date), sub: x.note || undefined, amount: x.amount }))} />
       </Section>
+    )
+  } else if (k === "inc") {
+    title = "Khoản thu khác (nhập tay)"
+    total = C.incomeTotal
+    const byCat = new Map<string, number>()
+    for (const x of C.incomes) add(byCat, x.category || "Khác", x.amount)
+    body = (
+      <>
+        <Section title="Theo loại thu">
+          <SumList data={byCat} total={total} />
+        </Section>
+        <Section title={`${C.incomes.length} khoản thu`}>
+          <Rows rows={C.incomes.map((x) => ({ key: x.id, title: <>{x.category}{x.subject ? <span className="text-muted"> · {x.subject}</span> : null}</>, sub: `${vd(x.income_date)}${x.note ? ` · ${x.note}` : ""}`, amount: x.amount }))} />
+        </Section>
+      </>
     )
   } else if (k === "mk") {
     title = "Chi phí marketing"
