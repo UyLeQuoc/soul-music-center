@@ -511,7 +511,6 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
               type: "select",
               half: true,
               options: [...new Set([...EXPENSE_CATS, ...(edit !== "new" ? [edit.category] : [])])].map((c) => ({ value: c, label: c })),
-              hint: "Lương GV / NV: chỉ nhập cho tháng chưa điểm danh, chấm ca trên app",
             },
             { key: "amount", label: "Số tiền", type: "money", required: true },
             { key: "note", label: "Ghi chú", placeholder: "Tiền mặt bằng tháng 12" },
@@ -519,15 +518,6 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
           submitLabel={edit === "new" ? "Thêm chi phí" : "Lưu"}
           onSubmit={async (v) => {
             if (!Number(v.amount)) return "Nhập số tiền lớn hơn 0"
-            const cat = String(v.category)
-            if (cat === SALARY_TEACHER || cat === SALARY_STAFF) {
-              /* Tháng đã có lương tự tính (điểm danh / ca làm) thì không cho nhập thêm: tránh cộng hai lần */
-              const ym = String(v.expense_date).slice(0, 7)
-              const f = financeReport(m, `${ym}-01`, `${ym}-31`)
-              const calc = cat === SALARY_TEACHER ? f.teacherPayCalc : f.staffWageCalc
-              if (calc > 0)
-                return `${vMonth(ym)} app đã tự tính ${cat.toLowerCase()} ${money(calc)} từ ${cat === SALARY_TEACHER ? "điểm danh" : "ca làm"}. Nhập thêm ở đây sẽ bị cộng hai lần; sửa lương ở bảng lương phía trên.`
-            }
             await mut.save(
               "expenses",
               {
