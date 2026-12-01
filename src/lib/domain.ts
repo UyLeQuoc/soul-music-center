@@ -657,30 +657,13 @@ export function financeReport(m: Model, a: string, b: string) {
   const teacherDeduct = payRows.reduce((x, r) => x + r.deduct, 0)
   const expenses = live(m.db.expenses).filter((x) => inRange(x.expense_date, a, b)).sort((x, y) => y.expense_date.localeCompare(x.expense_date))
   const sumCat = (cat: string) => expenses.filter((x) => x.category === cat).reduce((x, e) => x + (Number(e.amount) || 0), 0)
-  /* Lương nhập tay ở Chi phí: tháng nào có nhập tay thì báo cáo lấy số nhập tay THAY cho số app tự tính tháng đó
-     (Hoan chốt 01/12/2026: nhập theo sổ là con số thật, khỏi phải tự trừ phần app đã tính). Tháng không nhập thì app tự tính. */
+  /* Lương nhập tay ở Chi phí (tháng chưa điểm danh / chấm ca trên app) cộng vào dòng lương, không vào "chi phí khác" */
   const teacherPayManual = sumCat(SALARY_TEACHER)
   const staffPayManual = sumCat(SALARY_STAFF)
-  const monthsOf = (cat: string) => [...new Set(expenses.filter((x) => x.category === cat).map((x) => x.expense_date.slice(0, 7)))].sort()
-  const teacherManualMonths = monthsOf(SALARY_TEACHER)
-  const staffManualMonths = monthsOf(SALARY_STAFF)
-  /** Một tháng, cắt theo kỳ đang xem */
-  const clip = (ym: string): [string, string] => [`${ym}-01` > a ? `${ym}-01` : a, `${ym}-31` < b ? `${ym}-31` : b]
-  const teacherSkip = new Map<string, number>()
-  for (const ym of teacherManualMonths)
-    for (const r of payReport(m, ...clip(ym)).payRows) teacherSkip.set(r.t.id, (teacherSkip.get(r.t.id) ?? 0) + r.pay - r.deduct)
-  /** Lương từng GV tính vào báo cáo (đã bỏ các tháng có lương nhập tay) */
-  const teacherPayRows = payRows.map((r) => ({ t: r.t, value: r.pay - r.deduct - (teacherSkip.get(r.t.id) ?? 0) }))
-  const teacherPayCalc = teacherPayRows.reduce((x, r) => x + r.value, 0)
-  const teacherPayReplaced = teacherGross - teacherDeduct - teacherPayCalc
+  const teacherPayCalc = teacherGross - teacherDeduct
   const teacherPay = teacherPayCalc + teacherPayManual
   const staffRows = staffPay(m, a, b)
-  const staffSkip = new Map<string, number>()
-  for (const ym of staffManualMonths) for (const r of staffPay(m, ...clip(ym))) staffSkip.set(r.s.id, (staffSkip.get(r.s.id) ?? 0) + r.wage)
-  /** Lương theo ca từng NV tính vào báo cáo (đã bỏ các tháng có lương nhập tay); hoa hồng vẫn tính riêng */
-  const staffWageRows = staffRows.map((r) => ({ s: r.s, value: r.wage - (staffSkip.get(r.s.id) ?? 0) }))
-  const staffWageCalc = staffWageRows.reduce((x, r) => x + r.value, 0)
-  const staffWageReplaced = staffRows.reduce((x, r) => x + r.wage, 0) - staffWageCalc
+  const staffWageCalc = staffRows.reduce((x, r) => x + r.wage, 0)
   const staffTotal = staffWageCalc + staffPayManual
   const commissionTotal = staffRows.reduce((x, r) => x + r.commission, 0)
   const otherExpenses = expenses.filter((x) => x.category !== SALARY_TEACHER && x.category !== SALARY_STAFF)
@@ -699,8 +682,8 @@ export function financeReport(m: Model, a: string, b: string) {
   ]
   return {
     revenue, revenueInvoices, revenueNew, revenueRenew: revenueInvoices - revenueNew, incomes, incomeTotal, paidInvoices, byCat,
-    payRows, late, teacherGross, teacherDeduct, teacherPay, teacherPayCalc, teacherPayManual, teacherPayRows, teacherManualMonths, teacherPayReplaced,
-    staffRows, staffTotal, staffWageCalc, staffPayManual, staffWageRows, staffManualMonths, staffWageReplaced, commissionTotal, commissionDetails: staffRows.details,
+    payRows, late, teacherGross, teacherDeduct, teacherPay, teacherPayCalc, teacherPayManual,
+    staffRows, staffTotal, staffWageCalc, staffPayManual, commissionTotal, commissionDetails: staffRows.details,
     expenses, postCost, marketing: mk, other, cost, profit: revenue - cost, lines,
   }
 }

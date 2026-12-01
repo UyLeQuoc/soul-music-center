@@ -131,10 +131,8 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
     { label: "Khác", value: [...C.byCat.entries()].filter(([k]) => !namedCats.includes(k)).reduce((a, [, v]) => a + v, 0), color: SERIES_OTHER },
   ]
   const people: Part[] = [
-    ...C.teacherPayRows.map((r) => ({ label: `${r.t.name} (GV)`, value: r.value })),
-    ...(C.teacherPayManual ? [{ label: "Lương GV nhập tay", value: C.teacherPayManual }] : []),
-    ...C.staffRows.map((r, i) => ({ label: `${r.s.name} (NV)`, value: (C.staffWageRows[i]?.value ?? 0) + r.commission })),
-    ...(C.staffPayManual ? [{ label: "Lương NV nhập tay", value: C.staffPayManual }] : []),
+    ...C.payRows.map((r) => ({ label: `${r.t.name} (GV)`, value: r.pay - r.deduct })),
+    ...C.staffRows.map((r) => ({ label: `${r.s.name} (NV)`, value: r.total })),
   ]
   const pieOrBars = (items: Part[], total: string) =>
     items.filter((x) => x.value > 0).length <= 4 ? <Donut items={items} totalLabel={total} /> : <BarList items={items} />

@@ -21,7 +21,7 @@ import {
   sourceOf,
   staffShiftHours,
 } from "@/lib/domain"
-import { hoursFmt, money, vd, vMonth } from "@/lib/format"
+import { hoursFmt, money, vd } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import { cn } from "@/lib/utils"
 
@@ -176,11 +176,9 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
     title = "Lương giáo viên"
     total = C.teacherPay
     const rows: { key: string; d: string; title: ReactNode; sub: string; amount: number }[] = []
-    /* Tháng có lương GV nhập tay: báo cáo dùng số nhập tay, nên không liệt kê buổi dạy của tháng đó */
-    const skipMonth = new Set(C.teacherManualMonths)
     for (const key of m.attendanceKeys) {
       const [d, cid] = key.split("|")
-      if (!inR(d, a, b) || skipMonth.has(d.slice(0, 7))) continue
+      if (!inR(d, a, b)) continue
       const c = m.cls(cid)
       const e = effectiveTeacherStatus(m, d, cid)
       if (!c || (e !== "P" && e !== "M")) continue
@@ -204,21 +202,15 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
       })
     }
     for (const x of live(m.db.extraShifts)) {
-      if (!inR(x.shift_date, a, b) || skipMonth.has(x.shift_date.slice(0, 7))) continue
+      if (!inR(x.shift_date, a, b)) continue
       const t = m.teacher(x.teacher_id)
       if (!t) continue
       const rt = rate(t, x.kind)
       rows.push({ key: x.id, d: x.shift_date, title: <>{t.name} <span className="text-muted">· {x.note || "Ca khác"}</span></>, sub: `${vd(x.shift_date)} · ${x.kind === "1" ? "1/1" : "Nhóm"} · ${hoursFmt(Number(x.hours) || 0)}h × ${money(rt)}`, amount: (Number(x.hours) || 0) * rt })
     }
-    const byTeacher = new Map(C.teacherPayRows.map((r) => [r.t.name, r.value]))
+    const byTeacher = new Map(C.payRows.map((r) => [r.t.name, r.pay - r.deduct]))
     const manual = C.expenses.filter((x) => x.category === SALARY_TEACHER)
     if (manual.length) byTeacher.set("Nhập tay ở Chi phí", C.teacherPayManual)
-    const replacedNote = C.teacherManualMonths.length ? (
-      <p className="px-1 pb-2 text-sm text-pretty text-muted">
-        {C.teacherManualMonths.map(vMonth).join(", ")} có lương nhập tay nên báo cáo dùng số nhập tay
-        {C.teacherPayReplaced ? `, không cộng ${money(C.teacherPayReplaced)} app tự tính từ điểm danh` : ""}.
-      </p>
-    ) : null
     body = (
       <>
         <Section title="Theo giáo viên (thực nhận)">
@@ -226,15 +218,12 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
         </Section>
         {manual.length ? (
           <Section title="Lương nhập tay ở Chi phí">
-            {replacedNote}
             <Rows rows={manual.map((x) => ({ key: x.id, title: vd(x.expense_date), sub: x.note || undefined, amount: x.amount }))} />
           </Section>
         ) : null}
-        {rows.length || !manual.length ? (
-          <Section title={`Chi tiết ${rows.length} buổi dạy`}>
-            <Rows rows={rows.sort((x, y) => y.d.localeCompare(x.d))} />
-          </Section>
-        ) : null}
+        <Section title={`Chi tiết ${rows.length} buổi dạy`}>
+          <Rows rows={rows.sort((x, y) => y.d.localeCompare(x.d))} />
+        </Section>
       </>
     )
   } else if (k === "nv") {
@@ -242,25 +231,17 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
     total = C.staffTotal
     const manual = C.expenses.filter((x) => x.category === SALARY_STAFF)
     const rateOf = new Map(m.db.staffRates.map((r) => [r.staff_id, Number(r.hourly_rate) || 0]))
-    const skipStaff = new Set(C.staffManualMonths)
-    const shifts = live(m.db.staffShifts)
-      .filter((x) => inR(x.shift_date, a, b) && !skipStaff.has(x.shift_date.slice(0, 7)))
-      .sort((x, y) => y.shift_date.localeCompare(x.shift_date))
+    const shifts = live(m.db.staffShifts).filter((x) => inR(x.shift_date, a, b)).sort((x, y) => y.shift_date.localeCompare(x.shift_date))
     body = (
       <>
         <Section title="Theo nhân viên">
-          <SumList data={new Map([...C.staffWageRows.map((r): [string, number] => [r.s.name, r.value]), ...(manual.length ? [["Nhập tay ở Chi phí", C.staffPayManual] as [string, number]] : [])])} total={total} />
+          <SumList data={new Map([...C.staffRows.map((r): [string, number] => [r.s.name, r.wage]), ...(manual.length ? [["Nhập tay ở Chi phí", C.staffPayManual] as [string, number]] : [])])} total={total} />
         </Section>
         {manual.length ? (
           <Section title="Lương nhập tay ở Chi phí">
-            <p className="px-1 pb-2 text-sm text-pretty text-muted">
-              {C.staffManualMonths.map(vMonth).join(", ")} có lương nhập tay nên báo cáo dùng số nhập tay
-              {C.staffWageReplaced ? `, không cộng ${money(C.staffWageReplaced)} app tự tính từ ca làm` : ""}. Hoa hồng vẫn tính riêng.
-            </p>
             <Rows rows={manual.map((x) => ({ key: x.id, title: vd(x.expense_date), sub: x.note || undefined, amount: x.amount }))} />
           </Section>
         ) : null}
-        {shifts.length || !manual.length ? (
         <Section title={`Chi tiết ${shifts.length} ca làm`}>
           <Rows
             rows={shifts.map((x) => {
@@ -275,7 +256,6 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
             })}
           />
         </Section>
-        ) : null}
       </>
     )
   } else if (k === "hh") {
