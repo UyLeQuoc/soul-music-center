@@ -127,6 +127,17 @@ export function InvoiceFormDialog({ open, onOpenChange, invoice, onCreated }: {
         },
         { key: "kind", label: "Loại phiếu", type: "select", half: true, options: [{ value: "new", label: "Đăng ký mới" }, { value: "renew", label: "Gia hạn" }] },
         { key: "issue_date", label: "Ngày lập", type: "date", half: true, required: true },
+        /* Phiếu đã thu: sửa được cả ngày thu. Báo cáo Tài chính tính doanh thu theo ngày thu, còn trang Học phí lọc theo
+           ngày lập; trước đây đổi ngày lập mà ngày thu đứng yên nên phiếu nằm ở hai tháng khác nhau. */
+        {
+          key: "paid_date",
+          label: "Ngày thu",
+          type: "date",
+          half: true,
+          required: true,
+          hidden: () => !invoice?.paid,
+          hint: "Báo cáo tài chính tính doanh thu theo ngày này",
+        },
         { key: "sessions", label: "Số buổi", type: "number", half: true, hint: "Để 0 thì lấy theo gói của học viên" },
         { key: "base_fee", label: "Học phí gói", type: "money", half: true, hint: "Để 0 thì lấy theo gói của học viên" },
         { key: "discount_pct", label: "Giảm giá (%)", type: "number", half: true, advanced: true },
@@ -147,6 +158,7 @@ export function InvoiceFormDialog({ open, onOpenChange, invoice, onCreated }: {
           student_id: s.id,
           kind: v.kind === "renew" ? "renew" : "new",
           issue_date: String(v.issue_date),
+          ...(invoice?.paid ? { paid_date: String(v.paid_date) } : {}),
           sessions,
           base_fee: base,
           discount_pct: disc,
