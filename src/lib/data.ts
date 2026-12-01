@@ -242,7 +242,7 @@ export function useMutations() {
       classId: string,
       defaultTeacher: string | null,
       current: AttendanceSession | undefined,
-      changes: Partial<Pick<AttendanceSession, "teacher_id" | "teacher_status" | "arrival_time">>,
+      changes: Partial<Pick<AttendanceSession, "teacher_id" | "teacher_status" | "arrival_time" | "meta">>,
     ) => {
       const next = {
         session_date: date,

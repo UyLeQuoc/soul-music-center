@@ -14,7 +14,8 @@ import { ClassRows, dayClashes, scrollToClass, useClassActions } from "@/compone
 import { MonthMatrix } from "@/components/attendance/month-matrix"
 import { FormDialog } from "@/components/form-dialog"
 import { useMutations } from "@/lib/data"
-import { classesOn, effectiveTeacherStatus, live, rate, sessionTeacherId } from "@/lib/domain"
+import { classProgress } from "@/components/attendance/class-attendance"
+import { classLevel, classesOn, live, rate, sessionTeacherId } from "@/lib/domain"
 import { DAYS_SHORT, byName, hoursFmt, matches, money, parseDate, timeToMin, today, vdShort, vnCompare } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
@@ -115,7 +116,7 @@ function DailyAttendance() {
         if (phong && c.room !== phong) return false
         if (q) {
           const names = c.student_ids.map((id) => m.student(id)?.name ?? "")
-          if (!matches(q, ...names, c.subject, c.room, c.level, c.note, m.teacher(teacherOf(c))?.name)) return false
+          if (!matches(q, ...names, c.subject, c.room, classLevel(m, c), c.note, m.teacher(teacherOf(c))?.name)) return false
         }
         return true
       }),
@@ -126,11 +127,7 @@ function DailyAttendance() {
   const subjectCounts = countBy(baseList, (c) => c.subject)
   const roomCounts = countBy(baseList, (c) => c.room)
   /** Xong = mọi học viên đã có điểm danh (lớp không học viên: đã điểm danh GV). */
-  const isDone = (c: ClassRow) => {
-    const ids = c.student_ids.filter((id) => m.student(id) && !m.student(id)!.deleted_at)
-    const mk = m.marks(date, c.id)
-    return ids.length ? ids.every((id) => mk.has(id)) : !!effectiveTeacherStatus(m, date, c.id)
-  }
+  const isDone = (c: ClassRow) => classProgress(m, date, c).complete
   const doneIds = new Set(list.filter(isDone).map((c) => c.id))
   const todoCount = list.length - doneIds.size
   const shown = filter === "todo" ? list.filter((c) => !doneIds.has(c.id)) : list

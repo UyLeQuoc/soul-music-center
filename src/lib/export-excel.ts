@@ -2,16 +2,13 @@
    Nhân viên (không phải quản trị viên) không có sheet lương, chi phí: "Chấm công GV", "Chi phí". */
 import { MARK_CODE, STUDENT_STATUS, TEACHER_STATUS_LABEL } from "./constants"
 import {
-  classHours,
+  classLevel,
   className,
-  classType,
   effectiveTeacherStatus,
   invoiceKind,
-  isHalfPay,
-  lateDeduction,
-  lateMinutes,
   live,
   rate,
+  sessionPay,
   sessionTeacherId,
   sourceOf,
   staffShiftHours,
@@ -40,16 +37,11 @@ export function buildSheets(m: Model, isAdmin: boolean): Sheet[] {
       const s = m.student(sid)
       if (s) att.push([d, ln, t?.name ?? "", TEACHER_STATUS_LABEL[e] ?? "", s.name, MARK_CODE[v]])
     }
-    if (t && (e === "P" || e === "M")) {
-      const ty = classType(c)
-      const hrs = classHours(c)
-      const half = isHalfPay(m, d, cid)
-      // Buổi chỉ có HV nghỉ không phép: GV nhận 50% (quy tắc v5).
-      const rt = rate(t, ty) * (half ? 0.5 : 1)
-      const lm = lateMinutes(m.session(d, cid), c)
-      const dd = lateDeduction(m.settings, lm, t, ty)
-      const kind = (ty === "1" ? "1/1" : "Nhóm") + (e === "M" ? " (bù)" : "") + (half ? " (HV nghỉ KP · 50%)" : "")
-      cc.push([d, t.name, ln, kind, hrs, rt, hrs * rt, lm, dd, hrs * rt - dd])
+    const p = sessionPay(m, d, cid)
+    if (p) {
+      // Buổi chỉ có HV nghỉ không phép: GV nhận 50% (quy tắc v5). Số phút đặt tay: trả đúng số phút đó.
+      const kind = (p.ty === "1" ? "1/1" : "Nhóm") + (p.e === "M" ? " (bù)" : "") + (p.half ? " (HV nghỉ KP · 50%)" : "") + (p.payMin != null ? ` (tính ${p.payMin} phút)` : "")
+      cc.push([d, p.t.name, ln, kind, r2(p.h), p.rt, p.gross, p.lm, p.ded, p.gross - p.ded])
     }
   }
   for (const x of live(m.db.extraShifts)) {
@@ -92,7 +84,7 @@ export function buildSheets(m: Model, isAdmin: boolean): Sheet[] {
     [
       "Lịch học",
       h(["Thứ", "Giờ", "Học viên", "Môn", "Phòng", "Giáo viên", "Trình độ", "Ghi chú"]).concat(
-        classes.map((c) => [DAYS[c.weekday], `${c.start_time}–${c.end_time}`, studentNames(m, c), c.subject, c.room, m.teacher(c.teacher_id)?.name ?? "", c.level, c.note]),
+        classes.map((c) => [DAYS[c.weekday], `${c.start_time}–${c.end_time}`, studentNames(m, c), c.subject, c.room, m.teacher(c.teacher_id)?.name ?? "", classLevel(m, c), c.note]),
       ),
     ],
     ["Điểm danh", att],

@@ -6,18 +6,12 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Badge } from "@/components/common"
 import { SALARY_STAFF, SALARY_TEACHER } from "@/lib/constants"
 import {
-  classHours,
-  classType,
   className,
-  effectiveTeacherStatus,
   financeReport,
   invoiceKind,
-  isHalfPay,
-  lateDeduction,
-  lateMinutes,
   live,
   rate,
-  sessionTeacherId,
+  sessionPay,
   sourceOf,
   staffShiftHours,
 } from "@/lib/domain"
@@ -179,16 +173,9 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
     for (const key of m.attendanceKeys) {
       const [d, cid] = key.split("|")
       if (!inR(d, a, b)) continue
-      const c = m.cls(cid)
-      const e = effectiveTeacherStatus(m, d, cid)
-      if (!c || (e !== "P" && e !== "M")) continue
-      const t = m.teacher(sessionTeacherId(m, d, c))
-      if (!t) continue
-      const ty = classType(c)
-      const h = classHours(c)
-      const half = isHalfPay(m, d, cid)
-      const rt = rate(t, ty) * (half ? 0.5 : 1)
-      const ded = lateDeduction(m.settings, lateMinutes(m.session(d, cid), c), t, ty)
+      const p = sessionPay(m, d, cid)
+      if (!p) continue
+      const { c, t, e, ty, h, half, rt, ded, payMin } = p
       rows.push({
         key,
         d,
@@ -197,7 +184,7 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
             {t.name} <span className="text-muted">· {className(m, c)}</span>
           </>
         ),
-        sub: `${vd(d)} · ${ty === "1" ? "1/1" : "Nhóm"}${e === "M" ? " (bù)" : ""}${half ? " · 50%" : ""} · ${hoursFmt(h)}h × ${money(rt)}${ded ? ` · trừ trễ ${money(ded)}` : ""}`,
+        sub: `${vd(d)} · ${ty === "1" ? "1/1" : "Nhóm"}${e === "M" ? " (bù)" : ""}${half ? " · 50%" : ""}${payMin != null ? ` · tính ${payMin} phút` : ""} · ${hoursFmt(h)}h × ${money(rt)}${ded ? ` · trừ trễ ${money(ded)}` : ""}`,
         amount: h * rt - ded,
       })
     }

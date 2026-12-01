@@ -3,21 +3,21 @@
    Học bù "học chung" một lớp còn chỗ: không gắn GV riêng (GV lớp đó đã có lương giờ đó, gắn nữa là trả hai lần),
    ghi meta.joins = lớp học chung để Lịch học không báo trùng GV. Cần buổi riêng có GV thì "Chọn ngày khác…". */
 import { useMemo, useState } from "react"
-import { CalendarPlus, Check } from "lucide-react"
+import { CalendarPlus, Check, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Badge } from "@/components/common"
 import { PersonAvatar } from "@/components/person-avatar"
 import { ClassFormDialog, makeupRow } from "@/components/schedule/class-form"
 import { useMutations } from "@/lib/data"
-import { classesOn, freeSlots, sessionTeacherId, type Model } from "@/lib/domain"
-import { DAYS_SHORT, parseDate, shiftDate, today, vdShort } from "@/lib/format"
+import { classType, classesOn, freeSlots, guestRows, joinsOf, levelShort, sessionTeacherId, type Model } from "@/lib/domain"
+import { DAYS_SHORT, byName, parseDate, searchKey, shiftDate, today, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
 
-/** Lớp mà một lịch học bù "học chung" (nếu có). */
-export const joinsOf = (c: ClassRow) => (c.meta as { joins?: string } | null)?.joins
+export { joinsOf }
 
 const dayShort = (d: string) => `${DAYS_SHORT[parseDate(d).getDay()]} ${vdShort(d)}`
 
@@ -65,22 +65,7 @@ export function MakeupAction({ studentId, cls, date }: { studentId: string; cls:
   const create = async (s: (typeof list)[number]) => {
     setBusy(`${s.date}|${s.c.id}`)
     try {
-      const t = m.teacher(s.teacherId)
-      const saved = await mut.save(
-        "classes",
-        makeupRow({
-          subject: s.c.subject,
-          student_ids: [studentId],
-          teacher_id: null,
-          date: s.date,
-          start_time: s.c.start_time,
-          end_time: s.c.end_time,
-          room: s.c.room,
-          level: student.level,
-          note: `Học bù chung lớp ${t?.name ?? ""} ${s.c.start_time}`.replace(/\s+/g, " "),
-          meta: { joins: s.c.id },
-        }) as unknown as Record<string, unknown>,
-      )
+      const saved = await addGuest(m, mut, s.c, s.date, studentId)
       setOpen(false)
       toast.success(`Đã xếp học bù cho ${student.name}: ${dayShort(s.date)} ${s.c.start_time}`, {
         action: { label: "Huỷ", onClick: () => void mut.trash("classes", String(saved.id), "lịch học bù") },
@@ -169,5 +154,72 @@ export function MakeupAction({ studentId, cls, date }: { studentId: string; cls:
         />
       ) : null}
     </>
+  )
+}
+
+/** Tạo lịch học bù học chung lớp `host` ngày `date` cho một học viên (không gắn GV riêng). */
+export async function addGuest(m: Model, mut: ReturnType<typeof useMutations>, host: ClassRow, date: string, studentId: string) {
+  const t = m.teacher(sessionTeacherId(m, date, host))
+  return mut.save(
+    "classes",
+    makeupRow({
+      subject: host.subject,
+      student_ids: [studentId],
+      teacher_id: null,
+      date,
+      start_time: host.start_time,
+      end_time: host.end_time,
+      room: host.room,
+      level: m.student(studentId)?.level ?? "",
+      note: `Học bù chung lớp ${t?.name ?? ""} ${host.start_time}`.replace(/\s+/g, " "),
+      meta: { joins: host.id },
+    }) as unknown as Record<string, unknown>,
+  )
+}
+
+/** Nút "+ Học bù" ở chân điểm danh lớp nhóm: thêm một học viên học bù riêng buổi này (lớp đủ chỗ vẫn thêm được). */
+export function AddGuestButton({ host, date }: { host: ClassRow; date: string }) {
+  const m = useM()
+  const mut = useMutations()
+  const [open, setOpen] = useState(false)
+  if (host.is_makeup || classType(host) !== "g") return null
+  const taken = new Set([...host.student_ids, ...guestRows(m, date, host.id).flatMap((x) => x.student_ids)])
+  const pool = m.students.filter((s) => !s.status && !s.deleted_at && !taken.has(s.id)).sort(byName)
+  const same = pool.filter((s) => s.subject === host.subject)
+  const other = pool.filter((s) => s.subject !== host.subject)
+  const pick = async (id: string) => {
+    setOpen(false)
+    const saved = await addGuest(m, mut, host, date, id)
+    toast.success(`${m.student(id)?.name ?? "Học viên"} học bù buổi ${dayShort(date)} ${host.start_time}`, {
+      action: { label: "Huỷ", onClick: () => void mut.trash("classes", String(saved.id), "lịch học bù") },
+    })
+  }
+  const item = (s: (typeof pool)[number]) => (
+    <CommandItem key={s.id} value={`${s.name} ${s.code} ${s.id}`} onSelect={() => void pick(s.id)}>
+      <span className="min-w-0 flex-1 truncate">{s.name}</span>
+      <span className="shrink-0 text-xs text-muted">{[s.level ? levelShort(s.level) : "", s.code].filter(Boolean).join(" · ")}</span>
+    </CommandItem>
+  )
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="ghost">
+          <UserPlus /> Học bù
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-0">
+        <p className="border-b border-border px-3 py-2 text-xs text-pretty text-muted">
+          Thêm học viên học bù riêng buổi {dayShort(date)}. Tuần sau tự rời lớp, không tính lương GV riêng.
+        </p>
+        <Command filter={(v, q) => (searchKey(v).includes(searchKey(q)) ? 1 : 0)}>
+          <CommandInput placeholder="Gõ tên học viên, không cần dấu…" />
+          <CommandList className="max-h-72">
+            <CommandEmpty>Không tìm thấy</CommandEmpty>
+            {same.length ? <CommandGroup heading={host.subject}>{same.map(item)}</CommandGroup> : null}
+            {other.length ? <CommandGroup heading="Môn khác">{other.map(item)}</CommandGroup> : null}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   )
 }

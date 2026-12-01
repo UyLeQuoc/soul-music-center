@@ -39,6 +39,8 @@ export type Field = {
   allowEmpty?: string
   /** Trường ít dùng: nằm trong khu "Thêm chi tiết" (đóng sẵn, tự mở khi có lỗi). */
   advanced?: boolean
+  /** Ô tự vẽ (VD ô học viên kèm "Học bù 1 buổi"): đọc / ghi mọi giá trị của form. */
+  render?: (x: { v: Values; set: (key: string, value: unknown) => void; id: string }) => ReactNode
 }
 export type Values = Record<string, unknown>
 
@@ -256,7 +258,11 @@ export function FormDialog({ open, onOpenChange, title, description, fields, ini
                     {f.label}
                     {f.required ? <span className="text-[var(--error-text)]"> *</span> : null}
                   </Label>
-                  <FieldControl f={f} id={id} value={v[f.key]} set={(x) => setV((o) => ({ ...o, [f.key]: x }))} />
+                  {f.render ? (
+                    f.render({ v, id, set: (k, x) => setV((o) => ({ ...o, [k]: x })) })
+                  ) : (
+                    <FieldControl f={f} id={id} value={v[f.key]} set={(x) => setV((o) => ({ ...o, [f.key]: x }))} />
+                  )}
                   {errors[f.key] ? (
                     <p className="text-xs text-[var(--error-text)]">{errors[f.key]}</p>
                   ) : f.hint ? (

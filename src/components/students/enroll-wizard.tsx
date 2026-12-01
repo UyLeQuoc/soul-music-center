@@ -18,7 +18,7 @@ import { useCurrentMaker } from "@/components/fees/invoice-forms"
 import { PersonAvatar } from "@/components/person-avatar"
 import { PAY_METHODS, SUBJECTS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
-import { TRIAL_SUBJECT, calcAmount, capacity, classFitsSubject, freeSlots, genCode, peopleOptions } from "@/lib/domain"
+import { TRIAL_SUBJECT, calcAmount, capacity, classFitsSubject, classLevel, freeSlots, genCode, peopleOptions } from "@/lib/domain"
 import { DAYS, DAYS_SHORT, byName, clean, money, today } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow, Invoice, Lead, Student } from "@/lib/types"
@@ -412,7 +412,7 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
                                 <span className="tabular-nums">
                                   · {c.student_ids.length}/{capacity(c)} học viên
                                 </span>
-                                {c.level ? <span>· {c.level}</span> : null}
+                                {classLevel(m, c) ? <span>· {classLevel(m, c)}</span> : null}
                               </span>
                             </span>
                           </label>

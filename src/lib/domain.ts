@@ -141,9 +141,29 @@ function finishedMakeups(db: Db) {
 /** Buổi học có diễn ra ngày `date` không: lịch bù chỉ đúng ngày bù, lịch chính theo thứ. */
 export const onDay = (c: ClassRow, date: string) =>
   c.is_makeup && c.makeup_date ? c.makeup_date === date : c.weekday === new Date(`${date}T00:00:00`).getDay()
-/** Các buổi của một ngày, theo giờ. */
+/** Lớp mà một lịch học bù "học chung" (meta.joins), nếu có. */
+export const joinsOf = (c: ClassRow) => (c.meta as { joins?: string } | null)?.joins
+/** Lịch học bù học chung một lớp nhóm có buổi đúng ngày đó: hiện bên trong lớp đó, không thành dòng riêng. */
+export const isGuestRow = (m: Model, c: ClassRow) => {
+  if (!c.is_makeup || !c.makeup_date) return false
+  const host = m.cls(joinsOf(c))
+  return !!host && !host.is_makeup && onDay(host, c.makeup_date)
+}
+/** Các lịch học bù học chung lớp `hostId` ngày `date` (kể cả lịch đã học xong, đã rời m.classes). */
+export const guestRows = (m: Model, date: string, hostId: string) =>
+  live(m.db.classes).filter((x) => x.is_makeup && x.makeup_date === date && joinsOf(x) === hostId)
+/** Các buổi của một ngày, theo giờ (học bù học chung nằm trong lớp chủ, không tính riêng). */
 export const classesOn = (m: Model, date: string) =>
-  m.classes.filter((c) => onDay(c, date)).sort((a, b) => a.start_time.localeCompare(b.start_time) || a.subject.localeCompare(b.subject))
+  m.classes
+    .filter((c) => onDay(c, date) && !isGuestRow(m, c))
+    .sort((a, b) => a.start_time.localeCompare(b.start_time) || a.subject.localeCompare(b.subject))
+
+/** "Nâng cao 1" → "NC1"; Basics giữ nguyên. */
+export const levelShort = (lv: string) => lv.replace(/^\s*Nâng cao\s*/i, "NC").trim()
+/** Trình độ của lớp lấy từ hồ sơ học viên (không nhập tay): các trình độ khác nhau, theo thứ tự học viên. */
+export const classLevel = (m: Model, c: ClassRow) =>
+  [...new Set(c.student_ids.map((id) => m.student(id)).filter((s) => s && !s.deleted_at && s.level).map((s) => levelShort(s!.level)))].join(" - ")
+
 /** Lịch cố định (không tính lịch học bù). */
 export const regularClasses = (m: Model) => m.classes.filter((c) => !c.is_makeup)
 
@@ -397,6 +417,31 @@ export function isHalfPay(m: Model, date: string, classId: string) {
   return v.length > 0 && v.includes("A") && !v.includes("P") && !v.includes("B")
 }
 
+/** Số phút tính lương đặt tay cho buổi (meta.pay_min), VD GV đến mà HV xin nghỉ, GV ngồi chờ 30 phút. */
+export const payMinutes = (s: AttendanceSession | undefined): number | null => {
+  const v = (s?.meta as { pay_min?: unknown } | undefined)?.pay_min
+  return typeof v === "number" && v >= 0 ? v : null
+}
+
+/** Lương GV của một buổi: giờ × đơn giá, 50% khi chỉ có HV nghỉ không phép, trừ đi trễ.
+    Buổi có số phút tính lương đặt tay: trả đúng số phút đó, không 50%, không trừ trễ. null = buổi không có lương. */
+export function sessionPay(m: Model, d: string, cid: string) {
+  const c = m.cls(cid)
+  const e = effectiveTeacherStatus(m, d, cid)
+  if (!c || (e !== "P" && e !== "M")) return null
+  const t = m.teacher(sessionTeacherId(m, d, c))
+  if (!t) return null
+  const s = m.session(d, cid)
+  const pm = payMinutes(s)
+  const ty = classType(c)
+  const h = pm != null ? pm / 60 : classHours(c)
+  const half = pm == null && isHalfPay(m, d, cid)
+  const rt = rate(t, ty) * (half ? 0.5 : 1)
+  const lm = pm != null ? 0 : lateMinutes(s, c)
+  const ded = lateDeduction(m.settings, lm, t, ty)
+  return { c, t, e, ty, h, half, payMin: pm, rt, lm, ded, gross: h * rt, s }
+}
+
 export interface PayRowV5 extends PayRow {
   /** Số buổi chỉ trả 50% */
   halfCount: number
@@ -413,28 +458,19 @@ export function payReport(m: Model, a: string, b: string) {
   for (const k of m.attendanceKeys) {
     const [d, cid] = k.split("|")
     if (d < a || d > b) continue
-    const c = m.cls(cid)
-    const e = effectiveTeacherStatus(m, d, cid)
-    if (!c || (e !== "P" && e !== "M")) continue
-    const t = m.teacher(sessionTeacherId(m, d, c))
-    if (!t) continue
-    const h = classHours(c)
-    const ty = classType(c)
-    const f = isHalfPay(m, d, cid) ? 0.5 : 1
-    const r = row(t)
+    const p = sessionPay(m, d, cid)
+    if (!p) continue
+    const r = row(p.t)
     r.sessions++
-    if (ty === "1") r.h1 += h
-    else r.hg += h
-    r.pay += h * rate(t, ty) * f
-    if (f < 1) r.halfCount++
-    const s = m.session(d, cid)
-    const lm = lateMinutes(s, c)
-    if (lm > 0) {
-      const dd = lateDeduction(m.settings, lm, t, ty)
-      r.lateMin += lm
+    if (p.ty === "1") r.h1 += p.h
+    else r.hg += p.h
+    r.pay += p.gross
+    if (p.half) r.halfCount++
+    if (p.lm > 0) {
+      r.lateMin += p.lm
       r.lateCount++
-      r.deduct += dd
-      late.push({ date: d, teacher: t.name, cls: className(m, c), from: c.start_time, arrival: s?.arrival_time ?? "", minutes: lm, deduct: dd })
+      r.deduct += p.ded
+      late.push({ date: d, teacher: p.t.name, cls: className(m, p.c), from: p.c.start_time, arrival: p.s?.arrival_time ?? "", minutes: p.lm, deduct: p.ded })
     }
   }
   for (const x of live(m.db.extraShifts)) {

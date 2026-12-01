@@ -14,7 +14,7 @@ import { ClassAttendance, classProgress } from "@/components/attendance/class-at
 import { useNow } from "@/components/overview/use-now"
 import { AvatarStack, StudentLink, TrialTag } from "@/components/student-panel"
 import { useMutations } from "@/lib/data"
-import { capacity, freeSlots, sessionTeacherId, studentNames, type Model } from "@/lib/domain"
+import { capacity, classLevel, freeSlots, guestRows, sessionTeacherId, studentNames, type Model } from "@/lib/domain"
 import { DAYS, byName, parseDate, timeToMin, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
@@ -178,10 +178,12 @@ export function ClassMenu({ c, date, onEdit, onTeacher, onNote }: { c: ClassRow;
 }
 
 /** Tên học viên của lớp, mỗi tên bấm được để mở hồ sơ. */
-export function StudentLinks({ c, sep = " - " }: { c: ClassRow; sep?: string }) {
+/** Tên học viên của lớp; có `date` thì kèm học viên học bù học chung buổi đó ("+ Tên · bù"). */
+export function StudentLinks({ c, sep = " - ", date }: { c: ClassRow; sep?: string; date?: string }) {
   const m = useM()
   const ids = c.student_ids.filter((id) => m.student(id))
-  if (!ids.length) return <span className="font-normal text-muted">Chưa có học viên</span>
+  const guests = date && !c.is_makeup ? [...new Set(guestRows(m, date, c.id).flatMap((x) => x.student_ids))].filter((id) => m.student(id)) : []
+  if (!ids.length && !guests.length) return <span className="font-normal text-muted">Chưa có học viên</span>
   return (
     <>
       {ids.map((id, i) => (
@@ -189,6 +191,13 @@ export function StudentLinks({ c, sep = " - " }: { c: ClassRow; sep?: string }) 
           {i ? sep : null}
           <StudentLink id={id} className="inline" />
           <TrialTag id={id} />
+        </Fragment>
+      ))}
+      {guests.map((id, i) => (
+        <Fragment key={`g-${id}`}>
+          {ids.length || i ? sep : null}
+          <StudentLink id={id} className="inline" />
+          <span className="ml-1 inline-flex rounded-md bg-gold/20 px-1 align-middle text-[11px] font-medium text-[#6b4e0f]">bù</span>
         </Fragment>
       ))}
     </>
@@ -228,6 +237,7 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
   clashes?: Map<string, Clash>
   extra?: (c: ClassRow) => ReactNode
 }) {
+  const m = useM()
   const badges = (c: ClassRow) => {
     const x = extra?.(c)
     return x || c.is_makeup || clashes?.get(c.id)?.teacher ? (
@@ -266,7 +276,7 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                     <Td className="pt-3 text-center text-xs text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</Td>
                     <Td className="min-w-0">
                       <p className="text-sm font-medium text-pretty">
-                        <StudentLinks c={c} />
+                        <StudentLinks c={c} date={date} />
                       </p>
                       {c.note ? (
                         <div className="mt-1">
@@ -277,7 +287,7 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                     <Td>
                       <Subject name={c.subject} className="font-medium" />
                       <span className="mt-0.5 block text-xs text-pretty text-muted">
-                        {c.level ? `${c.level} · ` : ""}
+                        {classLevel(m, c) ? `${classLevel(m, c)} · ` : ""}
                         <SlotText c={c} />
                       </span>
                     </Td>
@@ -327,14 +337,14 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                   <div className="flex min-w-0 items-start gap-2">
                     <AvatarStack ids={c.student_ids} size={22} max={3} />
                     <p className="min-w-0 flex-1 text-sm font-medium text-pretty">
-                      <StudentLinks c={c} />
+                      <StudentLinks c={c} date={date} />
                     </p>
                     <span className="-mt-1.5 -mr-2 shrink-0">{menu(c)}</span>
                   </div>
                   {badges(c)}
                   <span className="text-xs text-pretty text-muted">
                     <Subject name={c.subject} className="text-foreground/85" />
-                    {[c.level, c.room ? `Phòng ${c.room}` : ""].filter(Boolean).map((x) => `\u00a0· ${x}`).join("")}
+                    {[classLevel(m, c), c.room ? `Phòng ${c.room}` : ""].filter(Boolean).map((x) => `\u00a0· ${x}`).join("")}
                     {"\u00a0· "}
                     <SlotText c={c} />
                   </span>

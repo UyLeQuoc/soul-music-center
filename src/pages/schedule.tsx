@@ -17,7 +17,7 @@ import { RoomView } from "@/components/schedule/room-view"
 import { Segmented } from "@/components/schedule/shared"
 import { MAX_GROUP, ROOMS, SUBJECTS, TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
-import { effectiveTeacherStatus, freeSlots, isFull, onDay, regularClasses, studentNames, subList } from "@/lib/domain"
+import { classLevel, effectiveTeacherStatus, freeSlots, isFull, isGuestRow, onDay, regularClasses, studentNames, subList } from "@/lib/domain"
 import { DAYS, byName, matches, parseDate, shiftDate, today, vd, vdShort, weekRange, WEEK_ORDER } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
@@ -199,13 +199,13 @@ export default function SchedulePage() {
         list: m.classes
           .filter((c) => {
             const date = shiftDate(w1, dayOrder(d))
-            if (!onDay(c, date)) return false
+            if (!onDay(c, date) || isGuestRow(m, c)) return false
             if (subject !== ALL && c.subject !== subject) return false
             if (room !== ALL && c.room !== room) return false
             if (onlyFree && (c.is_makeup || isFull(c))) return false
             // GV theo lịch hoặc GV thật sự đứng lớp ngày đó (dạy thay cũng tính).
             if (teacher !== ALL && c.teacher_id !== teacher && dayTeacher(m, date, c) !== teacher) return false
-            return matches(q, studentNames(m, c), c.subject, c.room, c.level, c.note)
+            return matches(q, studentNames(m, c), c.subject, c.room, classLevel(m, c), c.note)
           })
           .sort((a, b) => a.start_time.localeCompare(b.start_time) || a.subject.localeCompare(b.subject)),
       }))

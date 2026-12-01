@@ -8,6 +8,7 @@ import { Card } from "@/components/common"
 import { useNow } from "@/components/overview/use-now"
 import { AttendancePanel, type Clash } from "@/components/schedule/class-rows"
 import { ROOMS, subjectDot } from "@/lib/constants"
+import { guestRows } from "@/lib/domain"
 import { DAYS, DAYS_SHORT, timeToMin, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
@@ -133,7 +134,12 @@ export function RoomView({ days, room, menu }: { days: RoomDay[]; room: string; 
                     const h = Math.max((min(c.end_time) - min(c.start_time)) * PPM - 3, 28)
                     const { lane: ln, of } = lane.get(c.id) ?? { lane: 0, of: 1 }
                     const clash = cur.byClass.get(c.id)
-                    const names = c.student_ids.map((id) => m.student(id)?.name).filter(Boolean).join(", ")
+                    const names = [
+                      ...c.student_ids.map((id) => m.student(id)?.name),
+                      ...guestRows(m, date, c.id).flatMap((x) => x.student_ids.map((id) => (m.student(id) ? `${m.student(id)!.name} (bù)` : undefined))),
+                    ]
+                      .filter(Boolean)
+                      .join(", ")
                     const teacher = m.teacher(c.teacher_id)?.name
                     return (
                       <div
