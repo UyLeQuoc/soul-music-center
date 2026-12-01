@@ -31,7 +31,19 @@ import { PersonAvatar } from "@/components/person-avatar"
 
 const pctOf = (v: number, total: number) => (total ? `${Math.round((v * 100) / total)}%` : "—")
 
-function TeacherPay({ rows, label, month }: { rows: PayRowV5[]; label: string; month: string }) {
+/** Tháng có lương nhập tay ở Chi phí: bảng vẫn hiện số app tính để đối chiếu, báo cáo thì dùng số nhập tay. */
+function ManualNote({ months, kind }: { months: string[]; kind: string }) {
+  if (!months.length) return null
+  return (
+    <div className="px-4 pt-3 sm:px-5">
+      <p className="rounded-lg border border-[var(--warning)]/40 bg-[var(--warning-bg)] px-3 py-2 text-sm text-pretty">
+        {months.map(vMonth).join(", ")} có <b className="font-medium">{kind} nhập tay</b> ở Chi phí nhập tay. Báo cáo dùng số nhập tay, bảng dưới chỉ để đối chiếu.
+      </p>
+    </div>
+  )
+}
+
+function TeacherPay({ rows, label, month, manualMonths }: { rows: PayRowV5[]; label: string; month: string; manualMonths: string[] }) {
   const tot = rows.reduce((a, x) => a + x.pay, 0)
   const ded = rows.reduce((a, x) => a + x.deduct, 0)
   const lateCell = (x: PayRowV5) => (x.lateCount ? <span className="text-[var(--error-strong)]">{x.lateCount} lần · {x.lateMin} phút</span> : <span className="text-muted">—</span>)
@@ -41,6 +53,7 @@ function TeacherPay({ rows, label, month }: { rows: PayRowV5[]; label: string; m
         title={`Lương giáo viên — ${label}`}
         description="Giờ dạy × đơn giá riêng từng GV. Buổi chỉ có học viên nghỉ không phép mà GV vẫn đến thì tính 50%. Đã trừ đi trễ; giờ khác là ca làm ngoài lịch."
       />
+      <ManualNote months={manualMonths} kind="lương giáo viên" />
       <DataTable
         className="mt-3"
         rows={rows}
@@ -114,7 +127,7 @@ function TeacherPay({ rows, label, month }: { rows: PayRowV5[]; label: string; m
 
 type StaffRows = ReturnType<typeof financeReport>["staffRows"]
 
-function StaffPay({ rows, label, month }: { rows: StaffRows; label: string; month: string }) {
+function StaffPay({ rows, label, month, manualMonths }: { rows: StaffRows; label: string; month: string; manualMonths: string[] }) {
   const m = useM()
   const mut = useMutations()
   const missing = rows.filter((r) => !r.rate).length
@@ -132,6 +145,7 @@ function StaffPay({ rows, label, month }: { rows: StaffRows; label: string; mont
         title={`Lương nhân viên — ${label}`}
         description="Lương giờ = giờ làm (theo ca ở mục Nhân viên) × lương/giờ. Hoa hồng tự động = % đặt cho từng người × học phí các phiếu ĐÃ THU do người đó tư vấn (Đăng ký mới / Gia hạn). Sửa lương/giờ, % ngay trong bảng, rời ô là lưu."
       />
+      <ManualNote months={manualMonths} kind="lương nhân viên" />
       {missing ? (
         <div className="px-4 pt-2 sm:px-5">
           <Badge tone="warning">{missing} người chưa đặt lương/giờ</Badge>
@@ -746,8 +760,8 @@ function Overview({ period }: { period: ReturnType<typeof usePeriod> }) {
         </div>
       </Card>
 
-      <TeacherPay rows={f.payRows} label={period.label} month={month} />
-      <StaffPay rows={f.staffRows} label={period.label} month={month} />
+      <TeacherPay rows={f.payRows} label={period.label} month={month} manualMonths={f.teacherManualMonths} />
+      <StaffPay rows={f.staffRows} label={period.label} month={month} manualMonths={f.staffManualMonths} />
       <ManualCommissions label={period.label} period={period} />
       <CommissionDetails details={f.commissionDetails} />
       <OtherIncome rows={f.incomes} label={period.label} period={period} />
