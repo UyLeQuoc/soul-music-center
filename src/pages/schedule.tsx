@@ -1,7 +1,7 @@
 /* Lịch học theo tuần (vCls của app cũ): mỗi thứ một card đóng / mở được (mở sẵn hôm nay), lớp xếp theo giờ,
    chỗ trống từng lớp. Mỗi dòng chỉ chữ + một nút ⋯: Đổi GV ngày đó (dạy thay / lớp nghỉ cho đúng NGÀY của tuần
    đang xem, lịch các tuần khác giữ nguyên), Ghi chú, Sửa, Xoá.
-   Lớp trùng phòng (trừ "Tại nhà") hoặc trùng GV cùng giờ có nhãn cảnh báo ngay trên dòng và trên đầu ngày. */
+   Lớp trùng GV cùng giờ có nhãn cảnh báo ngay trên dòng và trên đầu ngày (không báo trùng phòng: một phòng dạy được nhiều lớp). */
 import { useMemo, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { AlertTriangle, CalendarPlus, CalendarX2, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus, Repeat, Repeat2, Undo2 } from "lucide-react"
@@ -13,7 +13,9 @@ import { ALL, ClearFilters, FilterBar, FilterSelect, useUrlFilters } from "@/com
 import { FormDialog, type Values } from "@/components/form-dialog"
 import { ClassRows, StudentLinks, dayClashes, dayTeacher, useClassActions, type Clash } from "@/components/schedule/class-rows"
 import { classProgress } from "@/components/attendance/class-attendance"
-import { MAX_GROUP, SUBJECTS, TEACHER_STATUS_LABEL } from "@/lib/constants"
+import { RoomView } from "@/components/schedule/room-view"
+import { Segmented } from "@/components/schedule/shared"
+import { MAX_GROUP, ROOMS, SUBJECTS, TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { effectiveTeacherStatus, freeSlots, isFull, onDay, regularClasses, studentNames, subList } from "@/lib/domain"
 import { DAYS, byName, matches, parseDate, shiftDate, today, vd, vdShort, weekRange, WEEK_ORDER } from "@/lib/format"
@@ -37,7 +39,7 @@ function DayCard({ weekday, date, list, clashes, open, onToggle, menu }: {
   const m = useM()
   const free = list.reduce((a, c) => a + freeSlots(c), 0)
   const isToday = date === today()
-  const clashCount = list.filter((c) => clashes.get(c.id)?.room || clashes.get(c.id)?.teacher).length
+  const clashCount = list.filter((c) => clashes.get(c.id)?.teacher).length
   /* Lớp đang mở khung điểm danh (mở nhiều lớp cùng lúc được). */
   const [att, setAtt] = useState<Set<string>>(() => new Set())
   const toggleAtt = (id: string) =>
@@ -162,8 +164,20 @@ export default function SchedulePage() {
   const [params, setParams] = useSearchParams()
   const week = params.get("tuan") ?? today()
   const setWeek = (d: string) => setParams((p) => (p.set("tuan", d), p), { replace: true })
-  /* Bộ lọc lưu trên URL (?gv= &thu= &mon= &q= &con=1) để chép link mở ra đúng cách xem. */
-  const f = useUrlFilters(["q", "gv", "thu", "mon", "con"] as const)
+  /* Bộ lọc lưu trên URL (?gv= &thu= &mon= &phong= &q= &con=1) để chép link mở ra đúng cách xem. */
+  const f = useUrlFilters(["q", "gv", "thu", "mon", "phong", "con"] as const)
+  const room = f.get("phong") || ALL
+  /* Cách xem: theo ngày (mặc định) hoặc theo phòng (?xem=phong) */
+  const view: "ngay" | "phong" = params.get("xem") === "phong" ? "phong" : "ngay"
+  const setView = (v: "ngay" | "phong") =>
+    setParams(
+      (p) => {
+        if (v === "phong") p.set("xem", "phong")
+        else p.delete("xem")
+        return p
+      },
+      { replace: true },
+    )
   const day = f.get("thu") || ALL
   const subject = f.get("mon") || ALL
   const teacher = f.get("gv") || ALL
@@ -176,6 +190,7 @@ export default function SchedulePage() {
   const totalFree = m.classes.reduce((a, c) => a + freeSlots(c), 0)
   const regularCount = regularClasses(m).length
   const usedSubjects = SUBJECTS.filter((s) => m.classes.some((c) => c.subject === s))
+  const usedRooms = [...new Set([...ROOMS, ...m.classes.map((c) => c.room).filter(Boolean)])]
   const days = useMemo(
     () =>
       WEEK_ORDER.filter((d) => day === ALL || String(d) === day).map((d) => ({
@@ -186,6 +201,7 @@ export default function SchedulePage() {
             const date = shiftDate(w1, dayOrder(d))
             if (!onDay(c, date)) return false
             if (subject !== ALL && c.subject !== subject) return false
+            if (room !== ALL && c.room !== room) return false
             if (onlyFree && (c.is_makeup || isFull(c))) return false
             // GV theo lịch hoặc GV thật sự đứng lớp ngày đó (dạy thay cũng tính).
             if (teacher !== ALL && c.teacher_id !== teacher && dayTeacher(m, date, c) !== teacher) return false
@@ -195,14 +211,13 @@ export default function SchedulePage() {
       }))
         .filter((x) => x.list.length)
         .map((x) => {
-          // Trùng phòng / GV tính trên mọi lớp của ngày (không theo bộ lọc), rồi gắn nhãn cho lớp đang hiện.
+          // Trùng GV tính trên mọi lớp của ngày (không theo bộ lọc), rồi gắn nhãn cho lớp đang hiện.
           const all = m.classes.filter((c) => onDay(c, x.date))
           return { ...x, ...dayClashes(m, x.date, all) }
         }),
-    [m, w1, day, subject, onlyFree, teacher, q],
+    [m, w1, day, subject, room, onlyFree, teacher, q],
   )
   /* Đếm trên các lớp đang hiện, để bộ lọc không báo trùng của lớp đã bị ẩn. */
-  const roomClashed = days.reduce((a, d) => a + d.list.filter((c) => d.byClass.get(c.id)?.room).length, 0)
   const teacherClashed = days.reduce((a, d) => a + d.list.filter((c) => d.byClass.get(c.id)?.teacher).length, 0)
   const filtered = f.active
   const shownFree = days.reduce((a, d) => a + d.list.reduce((x, c) => x + freeSlots(c), 0), 0)
@@ -239,6 +254,15 @@ export default function SchedulePage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <DateNav value={week} onChange={setWeek} step={7} todayLabel="Tuần này" label={`Tuần ${vdShort(w1)} – ${vdShort(w2)}`} />
+        <Segmented<"ngay" | "phong">
+          label="Cách xem lịch"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "ngay", label: "Theo ngày" },
+            { value: "phong", label: "Theo phòng" },
+          ]}
+        />
         <Button variant="default" className="sm:ml-auto" onClick={() => actions.edit(null, { weekday: day === ALL ? "1" : day })}>
           <Plus /> Thêm buổi học
         </Button>
@@ -272,6 +296,13 @@ export default function SchedulePage() {
             onChange={(v) => f.set("mon", v)}
             options={SUBJECTS.map((s) => ({ value: s, label: s }))}
           />
+          <FilterSelect
+            label="Lọc theo phòng"
+            allLabel="Tất cả phòng"
+            value={room === ALL ? "" : room}
+            onChange={(v) => f.set("phong", v)}
+            options={usedRooms.map((r) => ({ value: r, label: r, count: m.classes.filter((c) => c.room === r).length }))}
+          />
           <label className="col-span-2 flex h-10 cursor-pointer items-center gap-2 text-sm whitespace-nowrap sm:px-1">
             <Switch checked={onlyFree} onCheckedChange={(v) => f.set("con", v)} />
             Chỉ lớp còn chỗ
@@ -292,7 +323,7 @@ export default function SchedulePage() {
               </>
             )}
           </p>
-          {days.length > 1 ? (
+          {days.length > 1 && view === "ngay" ? (
             <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setAll(!allOpen)}>
               {allOpen ? <ChevronsDownUp /> : <ChevronsUpDown />}
               {allOpen ? "Thu gọn" : "Mở tất cả"}
@@ -307,16 +338,18 @@ export default function SchedulePage() {
         ))}
       </div>
 
-      {roomClashed + teacherClashed ? (
+      {teacherClashed ? (
         <div className="flex items-start gap-2 rounded-xl border border-[var(--warning)]/30 bg-[var(--warning-bg)] px-4 py-2.5 text-sm text-[var(--warning)]">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p className="text-pretty">
-            {[roomClashed ? `${roomClashed} lớp trùng phòng` : "", teacherClashed ? `${teacherClashed} lớp trùng giáo viên` : ""].filter(Boolean).join(" và ")} với lớp khác cùng giờ trong tuần này. Ngày có lớp trùng có nhãn cam; mở ngày đó và bấm ⋯ để sửa.
+            {teacherClashed} lớp trùng giáo viên với lớp khác cùng giờ trong tuần này. Ngày có lớp trùng có nhãn cam; mở ngày đó và bấm ⋯ để sửa.
           </p>
         </div>
       ) : null}
 
-      {days.length ? (
+      {days.length && view === "phong" ? (
+        <RoomView days={days} room={room === ALL ? "" : room} menu={actions.menu} />
+      ) : days.length ? (
         days.map((d) => (
           <DayCard
             key={d.date}

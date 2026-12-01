@@ -20,8 +20,9 @@ import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-/* ---------- Trùng phòng / trùng GV trong một ngày ---------- */
-export type Clash = { room: boolean; teacher: boolean }
+/* ---------- Trùng GV trong một ngày ----------
+   Không báo trùng phòng: một phòng (VD Sảnh) có thể dạy nhiều lớp cùng giờ (Hoan dặn bỏ, 01/12/2026). */
+export type Clash = { teacher: boolean }
 const minOf = (t: string) => timeToMin(t) ?? 0
 const overlaps = (a: ClassRow, b: ClassRow) => minOf(a.start_time) < minOf(b.end_time) && minOf(b.start_time) < minOf(a.end_time)
 /** GV thật sự đứng lớp ngày đó; null nếu lớp nghỉ (GV nghỉ, không có GV). */
@@ -33,20 +34,15 @@ export function dayTeacher(m: Model, date: string, c: ClassRow) {
 export const joins = (c: ClassRow) => (c.meta as { joins?: string } | null)?.joins
 export function dayClashes(m: Model, date: string, list: ClassRow[]) {
   const out = new Map<string, Clash>()
-  let roomPairs = 0
   let teacherPairs = 0
-  const get = (id: string) => out.get(id) ?? (out.set(id, { room: false, teacher: false }), out.get(id)!)
+  const get = (id: string) => out.get(id) ?? (out.set(id, { teacher: false }), out.get(id)!)
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i]
       const b = list[j]
       if (!overlaps(a, b)) continue
-      // Học bù "học chung" một lớp còn chỗ (meta.joins): cùng phòng, cùng GV là đúng, không phải trùng.
+      // Học bù "học chung" một lớp còn chỗ (meta.joins): cùng GV là đúng, không phải trùng.
       if (joins(a) === b.id || joins(b) === a.id) continue
-      if (a.room && a.room === b.room && a.room !== "Tại nhà") {
-        get(a.id).room = get(b.id).room = true
-        roomPairs++
-      }
       const ta = dayTeacher(m, date, a)
       if (ta && ta === dayTeacher(m, date, b)) {
         get(a.id).teacher = get(b.id).teacher = true
@@ -54,17 +50,12 @@ export function dayClashes(m: Model, date: string, list: ClassRow[]) {
       }
     }
   }
-  return { byClass: out, roomPairs, teacherPairs }
+  return { byClass: out, teacherPairs }
 }
 export function ClashBadges({ clash }: { clash?: Clash }) {
-  if (!clash || (!clash.room && !clash.teacher)) return null
+  if (!clash?.teacher) return null
   return (
     <>
-      {clash.room ? (
-        <Badge tone="warning">
-          <AlertTriangle className="size-3" aria-hidden /> Trùng phòng
-        </Badge>
-      ) : null}
       {clash.teacher ? (
         <Badge tone="warning">
           <AlertTriangle className="size-3" aria-hidden /> Trùng GV
@@ -239,7 +230,7 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
 }) {
   const badges = (c: ClassRow) => {
     const x = extra?.(c)
-    return x || c.is_makeup || clashes?.get(c.id)?.room || clashes?.get(c.id)?.teacher ? (
+    return x || c.is_makeup || clashes?.get(c.id)?.teacher ? (
       <span className="mt-1 flex flex-wrap items-start gap-1">
         {x}
         <MakeupBadge c={c} />

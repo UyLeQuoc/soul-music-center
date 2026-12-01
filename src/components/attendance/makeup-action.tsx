@@ -1,7 +1,7 @@
 /* Xếp học bù ngay ở Điểm danh: học viên nghỉ có phép → gợi ý tối đa 6 buổi cùng môn còn chỗ trong 14 ngày tới,
    bấm một lần là có lịch học bù (một dòng lớp is_makeup đúng ngày đó, như form Lịch học).
    Học bù "học chung" một lớp còn chỗ: không gắn GV riêng (GV lớp đó đã có lương giờ đó, gắn nữa là trả hai lần),
-   ghi meta.joins = lớp học chung để Lịch học không báo trùng phòng / GV. Cần buổi riêng có GV thì "Chọn ngày khác…". */
+   ghi meta.joins = lớp học chung để Lịch học không báo trùng GV. Cần buổi riêng có GV thì "Chọn ngày khác…". */
 import { useMemo, useState } from "react"
 import { CalendarPlus, Check } from "lucide-react"
 import { toast } from "sonner"
