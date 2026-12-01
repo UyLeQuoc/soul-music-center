@@ -13,10 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Badge, Subject } from "@/components/common"
 import { FieldControl, type Field, type Values } from "@/components/form-dialog"
+import { studentInfoFields, studentMoreFields } from "@/components/students/student-fields"
 import { useCurrentMaker } from "@/components/fees/invoice-forms"
 import { PersonAvatar } from "@/components/person-avatar"
-import { PlatformIcon } from "@/components/platform-icon"
-import { LEVELS, PAY_METHODS, SOURCES, SUBJECTS } from "@/lib/constants"
+import { PAY_METHODS, SUBJECTS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { TRIAL_SUBJECT, calcAmount, capacity, classFitsSubject, freeSlots, genCode, peopleOptions } from "@/lib/domain"
 import { DAYS, DAYS_SHORT, byName, clean, money, today } from "@/lib/format"
@@ -131,22 +131,8 @@ export function EnrollWizard({ open, onOpenChange, lead }: {
   }
 
   /* ---- Bước 1 ---- */
-  const infoFields: Field[] = [
-    { key: "name", label: "Họ tên học viên", required: true },
-    { key: "phone", label: "Số điện thoại", type: "tel", half: true },
-    { key: "parent", label: "Phụ huynh", half: true, placeholder: "Nếu có" },
-    { key: "source", label: "Nguồn", type: "select", half: true, allowEmpty: "Chưa rõ", options: (v.source && !SOURCES.includes(String(v.source)) ? [...SOURCES, String(v.source)] : SOURCES).map((x) => ({ value: x, label: x, icon: <PlatformIcon name={x} /> })) },
-    { key: "referrer", label: "Người giới thiệu", half: true, placeholder: "Nếu có: tên HV, phụ huynh…" },
-    { key: "subject", label: "Môn học", type: "select", required: true, half: true, options: SUBJECTS.map((x) => ({ value: x, label: x })), hint: subject === TRIAL_SUBJECT ? "Học trải nghiệm ghép vào lớp nhóm (Piano nhóm, Guitar nhóm…)" : undefined },
-    { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })) },
-    { key: "package_sessions", label: "Gói: số buổi", type: "number", required: true, half: true },
-    { key: "package_fee", label: "Học phí gói", type: "money", required: true, half: true },
-  ]
-  const infoMore: Field[] = [
-    { key: "reg_year", label: "Năm đăng ký", type: "number", half: true },
-    { key: "code", label: "Mã học viên", half: true, placeholder: "Tự tạo", hint: "Để trống thì tự tạo: chữ cái đầu tên - môn - năm" },
-    { key: "opening_balance", label: "Số buổi tồn từ sổ cũ", type: "number", half: true, hint: "Thường để 0 với học viên mới" },
-  ]
+  const infoFields = studentInfoFields({ source: String(v.source ?? ""), subjectHint: subject === TRIAL_SUBJECT ? "Học trải nghiệm ghép vào lớp nhóm (Piano nhóm, Guitar nhóm…)" : undefined, requirePackage: true })
+  const infoMore = studentMoreFields({ newStudent: true })
 
   /* ---- Bước 2 ---- */
   const trial = subject === TRIAL_SUBJECT

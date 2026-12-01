@@ -7,7 +7,7 @@ import { useSearchParams } from "react-router"
 import { Banknote, ChevronDown, ChevronRight, Copy, GraduationCap, HandCoins, Landmark, MoreHorizontal, Pencil, PieChart, Plus, ReceiptText, Trash2, TrendingDown, TrendingUp, Wallet } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { AnimatedNumber, Badge, Card, CardHeader, EmptyState, SearchInput, StatCard, Td } from "@/components/common"
 import { ClearFilters, FilterBar, FilterSelect, ResultCount, countBy, useUrlFilters } from "@/components/filter-bar"
 import { FinanceDrilldown, lineKey, type DrillKey } from "@/components/finance/drilldown"
@@ -252,7 +252,7 @@ function ManualCommissions({ label, period }: { label: string; period: ReturnTyp
   const menu = (x: Commission) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`Thao tác cho hoa hồng của ${nameOf(x.staff_id)}`}>
+        <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={`Thao tác cho hoa hồng của ${nameOf(x.staff_id)}`}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
@@ -260,6 +260,7 @@ function ManualCommissions({ label, period }: { label: string; period: ReturnTyp
         <DropdownMenuItem onSelect={() => setEdit(x)}>
           <Pencil /> Sửa
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void mut.trash("commissions", x.id, "khoản hoa hồng")}>
           <Trash2 /> Xoá
         </DropdownMenuItem>
@@ -418,7 +419,7 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
   const menu = (x: Expense) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`Thao tác cho khoản ${x.category}`}>
+        <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={`Thao tác cho khoản ${x.category}`}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
@@ -426,6 +427,7 @@ function OtherCosts({ rows: periodRows, label, period }: { rows: Expense[]; labe
         <DropdownMenuItem onSelect={() => setEdit(x)}>
           <Pencil /> Sửa
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void mut.trash("expenses", x.id, "khoản chi")}>
           <Trash2 /> Xoá
         </DropdownMenuItem>
@@ -567,7 +569,7 @@ function OtherIncome({ rows, label, period }: { rows: Income[]; label: string; p
   const menu = (x: Income) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`Thao tác cho khoản thu ${x.category}`}>
+        <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={`Thao tác cho khoản thu ${x.category}`}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
@@ -575,6 +577,7 @@ function OtherIncome({ rows, label, period }: { rows: Income[]; label: string; p
         <DropdownMenuItem onSelect={() => setEdit(x)}>
           <Pencil /> Sửa
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void mut.trash("incomes", x.id, "khoản thu")}>
           <Trash2 /> Xoá
         </DropdownMenuItem>

@@ -129,7 +129,7 @@ export default function AccountsPage() {
                 <Td align="right">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Thao tác cho ${p.full_name || p.email}`}>
+                      <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={`Thao tác cho ${p.full_name || p.email}`}>
                         <MoreHorizontal />
                       </Button>
                     </DropdownMenuTrigger>

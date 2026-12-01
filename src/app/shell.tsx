@@ -114,7 +114,7 @@ function AccountBox() {
       {/* Một nút tài khoản (đổi mật khẩu, đăng xuất trong menu) để tên và vai trò đủ chỗ, không bị cắt */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-foreground/5" aria-label="Tài khoản của bạn">
+          <button type="button" className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-item-hover" aria-label="Tài khoản của bạn">
             <PersonAvatar name={name} size={34} ring={false} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium" title={name}>

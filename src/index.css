@@ -25,7 +25,7 @@
   --primary-hover: #b01e1e;
   --primary-foreground: #ffffff;
   --primary-light: rgb(155 17 17 / 0.07);
-  --ring-focus: rgb(155 17 17 / 0.14);
+  --ring-focus: rgb(155 17 17 / 0.2);
   /* Vàng kim thương hiệu: chỉ để trang trí / trên nền tối, không dùng cho chữ trên nền trắng (tương phản thấp). */
   --gold: #c9a24c;
   --gold-light: #e8cf8f;
@@ -37,7 +37,8 @@
   --foreground: #2a2523;
   --muted: #6b645f;
   --border: #ece5de;
-  --border-strong: #ddd4cb;
+  /* Viền ô nhập / nút viền: đậm hơn viền thẻ để thấy rõ ô bấm được (1.68:1 trên nền trắng) */
+  --border-strong: #d2c6ba;
   /* Nền tiêu đề cột bảng và dải phụ trong card: ấm, tách khỏi thân trắng */
   --table-head: #f8f4ef;
   --tab-rail: color-mix(in srgb, var(--foreground) 10%, transparent);
@@ -47,7 +48,8 @@
   --elevation-modal: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
   --elevation-card: 0 1px 2px 0 rgb(60 30 20 / 0.05), 0 4px 14px -6px rgb(60 30 20 / 0.10);
 
-  --item-hover: #f3eee9;
+  /* Hover / dòng đang mở: đủ đậm để thấy trên nền trắng (1.22:1), chữ phụ trên nó vẫn đạt 4.5:1 */
+  --item-hover: #efe7df;
   --chart-fill: var(--primary);
 
   /* ===== SẮC: Tinted (P17) — một môn học một sắc, CHỈ cho chấm / icon, không cho chữ ===== */
@@ -61,10 +63,10 @@
   --secondary: #ece7e3;
   --secondary-hover: #e1dbd6;
   --tab-selected: color-mix(in srgb, var(--foreground) 8%, transparent);
-  --background-hover: #e6dfd8;
-  --surface-hover: #fbf8f5;
-  --button-hover-surface: #f5f0eb;
-  --button-hover-page: #e5ddd5;
+  --background-hover: #e2d9d0;
+  --surface-hover: #f6f1ec;
+  --button-hover-surface: #efe7df;
+  --button-hover-page: #e2d9d0;
   --button-hover: var(--button-hover-page);
   --shadow-segment-track: inset 0 0 0 1px rgb(0 0 0 / 0.05), inset 0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-segment-thumb: 0 0 0 1px rgb(0 0 0 / 0.04), 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 6px -2px rgb(0 0 0 / 0.08);
@@ -111,13 +113,13 @@
   --border-strong: rgba(232, 207, 143, 0.15);
   --elevation-popover: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
   --elevation-modal: 0 20px 25px -5px rgb(0 0 0 / 0.6), 0 8px 10px -6px rgb(0 0 0 / 0.6);
-  --item-hover: rgb(255 255 255 / 0.05);
+  --item-hover: rgb(255 255 255 / 0.09);
   --secondary: rgb(255 255 255 / 0.08);
   --secondary-hover: rgb(255 255 255 / 0.13);
   --background-hover: #1b1313;
   --surface-hover: #160f0f;
-  --button-hover-surface: rgb(255 255 255 / 0.08);
-  --button-hover-page: rgb(255 255 255 / 0.08);
+  --button-hover-surface: rgb(255 255 255 / 0.1);
+  --button-hover-page: rgb(255 255 255 / 0.1);
   --border-focus: rgba(226, 194, 125, 0.5);
   --danger: #ff637e;
   --neutral-bg: rgb(113 113 123 / 0.15);

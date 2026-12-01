@@ -9,11 +9,11 @@ import { Badge, Subject } from "@/components/common"
 import { useMakeRenew } from "@/components/fees/invoice-forms"
 import { CourseReportDialog } from "@/components/students/course-report"
 import { StatusDialog, StudentStatusBadge } from "@/components/students/status"
-import { MARK_LABEL } from "@/lib/constants"
 import { TRIAL_SUBJECT, invoiceKind, live, sessionTeacherId, sourceOf } from "@/lib/domain"
 import { DAYS, money, phoneFmt, today, vd, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import { cn } from "@/lib/utils"
+import { InvoiceStatus, MarkBadge, isLow } from "@/components/status-badges"
 import { PersonAvatar } from "@/components/person-avatar"
 import { PlatformLabel } from "@/components/platform-icon"
 
@@ -88,8 +88,6 @@ export function AvatarStack({ ids, size = 24, max = 4 }: { ids: string[]; size?:
   )
 }
 
-const MARK_TONE = { P: "success", L: "warning", A: "danger", B: "primary" } as const
-
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
     <section className="border-t border-border px-5 py-4">
@@ -156,7 +154,7 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
       <div className="grid grid-cols-2 gap-3 px-5 pb-4">
         <div className="rounded-xl border border-border p-3">
           <p className="text-xs text-muted">Còn lại</p>
-          <p className={cn("text-2xl font-semibold tabular-nums", rem <= 1 && "text-[var(--error-strong)]")}>{rem} buổi</p>
+          <p className={cn("text-2xl font-semibold tabular-nums", isLow(rem) && "text-[var(--error-strong)]")}>{rem} buổi</p>
         </div>
         <div className="rounded-xl border border-border p-3">
           <p className="text-xs text-muted">Gói học</p>
@@ -265,7 +263,7 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
               <li key={`${x.session_date}-${x.class_id}`} className="flex items-center gap-3 text-sm">
                 <span className="w-24 shrink-0 text-muted tabular-nums">{vd(x.session_date)}</span>
                 <span className="min-w-0 flex-1 truncate">{m.cls(x.class_id)?.subject ?? "—"}</span>
-                <Badge tone={MARK_TONE[x.status]} className={x.status === "B" ? "bg-gold/20 text-[#6b4e0f]" : undefined}>{MARK_LABEL[x.status]}</Badge>
+                <MarkBadge st={x.status} />
               </li>
             ))}
           </ul>
@@ -285,7 +283,7 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
                     {invoiceKind(i)} · {i.sessions} buổi
                   </span>
                   <span className="tabular-nums">{money(i.amount)}</span>
-                  {i.paid ? <Badge tone="success">Đã thu</Badge> : <Badge tone="warning">Chờ thu</Badge>}
+                  <InvoiceStatus i={i} />
                 </button>
               </li>
             ))}

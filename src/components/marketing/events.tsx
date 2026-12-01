@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { CalendarHeart, MoreHorizontal, PartyPopper, Pencil, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Badge, Card, CardHeader, EmptyState, SearchInput } from "@/components/common"
 import { ClearFilters, FilterBar, FilterSelect, NoMatch, ResultCount, countBy, useUrlFilters } from "@/components/filter-bar"
 import { FormDialog, type Values } from "@/components/form-dialog"
@@ -30,6 +30,7 @@ function EventMenu({ ev, onEdit }: { ev: MarketingEvent; onEdit: () => void }) {
         <DropdownMenuItem onSelect={onEdit}>
           <Pencil /> Sửa hoạt động
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void mut.trash("marketing_events", ev.id, "hoạt động")}>
           <Trash2 /> Xoá
         </DropdownMenuItem>

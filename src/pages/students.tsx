@@ -20,7 +20,8 @@ import { StudentLink, useStudentPanel } from "@/components/student-panel"
 import { CourseReportDialog } from "@/components/students/course-report"
 import { EnrollWizard } from "@/components/students/enroll-wizard"
 import { StatusDialog, StudentStatusBadge } from "@/components/students/status"
-import { LEVELS, SOURCES, SUBJECTS } from "@/lib/constants"
+import { studentInfoFields, studentMoreFields } from "@/components/students/student-fields"
+import { SUBJECTS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { genCode } from "@/lib/domain"
 import { DAYS_SHORT, byName, clean, matches, money, phoneFmt, vdShort } from "@/lib/format"
@@ -28,7 +29,6 @@ import { useM } from "@/lib/model-context"
 import type { ClassRow, Student } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PersonAvatar } from "@/components/person-avatar"
-import { PlatformIcon } from "@/components/platform-icon"
 
 function RowActions({ s, onEdit, onStatus, onReport }: { s: Student; onEdit: () => void; onStatus: () => void; onReport: () => void }) {
   const mut = useMutations()
@@ -37,7 +37,7 @@ function RowActions({ s, onEdit, onStatus, onReport }: { s: Student; onEdit: () 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`Thao tác với ${s.name}`}>
+        <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={`Thao tác với ${s.name}`}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
@@ -53,8 +53,9 @@ function RowActions({ s, onEdit, onStatus, onReport }: { s: Student; onEdit: () 
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={async () => {
-            const inv = await makeRenew(s.id)
-            if (inv) navigate("/hoc-phi")
+            /* Như mọi nơi khác: tạo xong mở luôn phiếu để in / gửi QR */
+            const inv = (await makeRenew(s.id)) as { id: string } | null
+            if (inv) navigate(`/hoc-phi?phieu=${inv.id}`)
           }}
         >
           <Receipt /> Tạo phiếu báo
@@ -369,27 +370,7 @@ export default function StudentsPage() {
         title={editing ? "Sửa học viên" : "Nhập nhanh hồ sơ học viên"}
         description={editing ? undefined : "Chỉ lưu hồ sơ (VD nhập học viên cũ). Học viên mới đăng ký thì dùng Đăng ký học viên để xếp lớp và tạo phiếu luôn."}
         initial={initial}
-        fields={[
-          { key: "name", label: "Họ tên", required: true },
-          { key: "phone", label: "Số điện thoại", type: "tel", half: true },
-          { key: "parent", label: "Phụ huynh", half: true, hint: "Anh chị em cùng phụ huynh thì ghi giống nhau để gộp phiếu" },
-          { key: "source", label: "Nguồn học viên", type: "select", half: true, allowEmpty: "— Chưa rõ —", options: (editing?.source && !SOURCES.includes(editing.source) ? [...SOURCES, editing.source] : SOURCES).map((x) => ({ value: x, label: x, icon: <PlatformIcon name={x} /> })), hint: "Nền tảng hoặc kênh biết đến trung tâm" },
-          { key: "referrer", label: "Người giới thiệu", half: true, placeholder: "Nếu có: tên HV, phụ huynh…" },
-          { key: "subject", label: "Môn học", type: "select", half: true, options: SUBJECTS.map((x) => ({ value: x, label: x })) },
-          { key: "level", label: "Trình độ", type: "select", half: true, options: LEVELS.map((x) => ({ value: x, label: x })) },
-          { key: "package_sessions", label: "Số buổi mỗi gói", type: "number", half: true },
-          { key: "package_fee", label: "Học phí mỗi gói", type: "money", half: true },
-          { key: "reg_year", label: "Năm đăng ký học", type: "number", half: true, advanced: true },
-          {
-            key: "opening_balance",
-            label: "Số buổi tồn từ sổ cũ",
-            type: "number",
-            half: true,
-            hint: "App tự trừ theo điểm danh và cộng khi thu học phí",
-            advanced: true,
-          },
-          { key: "code", label: "Mã học viên", half: true, hint: "Để trống thì tự tạo: chữ cái đầu tên - môn - năm", advanced: true },
-        ]}
+        fields={[...studentInfoFields({ source: editing?.source }), ...studentMoreFields().map((f) => ({ ...f, advanced: true }))]}
         onSubmit={async (v) => {
           const prev = editing?.code ?? ""
           const code = clean(v.code)

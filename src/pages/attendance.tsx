@@ -1,112 +1,25 @@
-/* Điểm danh theo ngày — việc chính hằng ngày. Phần điểm danh của từng lớp ở components/attendance/class-attendance
-   (Lịch học dùng chung: bấm dòng lớp là mở ngay bên dưới). Lớp đã điểm danh xong thu gọn thành một dòng tóm tắt. */
+/* Điểm danh theo ngày — việc chính hằng ngày. Dòng lớp và khung điểm danh dùng chung với Lịch học (components/schedule/class-rows):
+   bấm dòng lớp là mở khung ngay bên dưới. Lớp đã tới giờ mà chưa điểm danh xong thì mở sẵn. */
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
-import { CalendarX2, Check, CheckCheck, Clock, Plus, Trash2 } from "lucide-react"
+import { CalendarX2, CheckCheck, Clock, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { Badge, Card, DateNav, EmptyState, SearchInput, Subject, dayTitle } from "@/components/common"
+import { Badge, Card, DateNav, EmptyState, SearchInput, dayTitle } from "@/components/common"
 import { ClearFilters, FilterBar, FilterSelect, NoMatch, ResultCount, countBy, useUrlFilters } from "@/components/filter-bar"
 import { useNow } from "@/components/overview/use-now"
-import { MakeupBadge, Segmented } from "@/components/schedule/shared"
-import { StudentLink, TrialTag } from "@/components/student-panel"
-import { joinsOf } from "@/components/attendance/makeup-action"
-import { ClassAttendance, GOLD_BADGE, MARK_TONE, classStudents } from "@/components/attendance/class-attendance"
+import { Segmented } from "@/components/schedule/shared"
+import { GOLD_BADGE } from "@/components/attendance/class-attendance"
+import { ClassRows, dayClashes, scrollToClass, useClassActions } from "@/components/schedule/class-rows"
 import { MonthMatrix } from "@/components/attendance/month-matrix"
 import { FormDialog } from "@/components/form-dialog"
-import { MARK_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { classesOn, effectiveTeacherStatus, live, rate, sessionTeacherId } from "@/lib/domain"
 import { DAYS_SHORT, byName, hoursFmt, matches, money, parseDate, timeToMin, today, vdShort, vnCompare } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
-import { cn } from "@/lib/utils"
 
 type Timing = "live" | "soon" | null
-
-function ClassCard({ c, date, timing, collapsed, onOpen, onTouch, onCollapse }: {
-  c: ClassRow
-  date: string
-  timing: Timing
-  collapsed: boolean
-  onOpen: () => void
-  onTouch: () => void
-  onCollapse: () => void
-}) {
-  const m = useM()
-  const s = m.session(date, c.id)
-  const marks = m.marks(date, c.id)
-  const tid = sessionTeacherId(m, date, c)
-  const teacher = m.teacher(tid)
-  const off = s?.teacher_status === "A" && (s.teacher_id ?? c.teacher_id) === c.teacher_id
-  const sub = !!(c.teacher_id && tid && tid !== c.teacher_id)
-  const students = classStudents(m, c)
-  const timingBadge = timing === "live" ? <Badge className={GOLD_BADGE}>Đang học</Badge> : timing === "soon" ? <Badge>Sắp học</Badge> : null
-
-  if (collapsed)
-    return (
-      <Card id={`lop-${c.id}`} className="scroll-mt-36">
-        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <span className="mt-0.5 w-11 shrink-0 text-sm font-semibold text-muted tabular-nums">{c.start_time}</span>
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2 text-sm">
-                <Subject name={c.subject} className="font-medium" />
-                <MakeupBadge c={c} />
-                <Badge tone="success">
-                  <Check className="size-3" aria-hidden />
-                  <span className="hidden sm:inline">Đã điểm danh</span>
-                  <span className="sr-only sm:hidden">Đã điểm danh</span>
-                </Badge>
-                {timingBadge}
-              </p>
-              <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                {students.map((x) => {
-                  const st = marks.get(x.id)
-                  return (
-                    <span key={x.id} className="inline-flex min-w-0 items-center gap-1.5 text-xs">
-                      <StudentLink id={x.id} name={x.name} avatar={22} className="min-h-6 font-normal" />
-                      <TrialTag id={x.id} />
-                      {st ? <Badge tone={MARK_TONE[st]} className={st === "B" ? GOLD_BADGE : undefined}>{MARK_LABEL[st]}</Badge> : null}
-                    </span>
-                  )
-                })}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 pl-14 sm:pl-0">
-            <span className="min-w-0 truncate text-xs text-muted">
-              {off ? "GV nghỉ" : teacher?.name ?? (joinsOf(c) ? "Học chung lớp" : "Chưa có GV")}
-              {sub ? " (dạy thay)" : ""}
-            </span>
-            <Button size="sm" onClick={onOpen} className="ml-auto sm:ml-0">
-              Mở lại
-            </Button>
-          </div>
-        </div>
-      </Card>
-    )
-
-  return (
-    <Card id={`lop-${c.id}`} className={cn("scroll-mt-36 overflow-hidden", timing === "live" && "border-gold/70")}>
-      <div className="flex items-start gap-3 border-b border-border px-4 py-3 sm:px-5">
-        <span className="mt-0.5 shrink-0 text-sm font-semibold tabular-nums">
-          {c.start_time}
-          <span className="block text-xs font-normal text-muted">{c.end_time}</span>
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-            <Subject name={c.subject} className="font-semibold" />
-            <MakeupBadge c={c} />
-            {timingBadge}
-          </p>
-          <p className="mt-0.5 text-xs text-pretty text-muted">{[c.room ? `Phòng ${c.room}` : "", c.level, c.note].filter(Boolean).join(" · ") || `${students.length} học viên`}</p>
-        </div>
-      </div>
-      <ClassAttendance c={c} date={date} onTouch={onTouch} onCollapse={onCollapse} />
-    </Card>
-  )
-}
 
 function ExtraShifts({ date }: { date: string }) {
   const m = useM()
@@ -230,16 +143,32 @@ function DailyAttendance() {
     return null
   }
 
+  /* Mở sẵn khung điểm danh của lớp đã tới giờ mà chưa điểm danh xong; bấm tay để mở / thu gọn từng lớp. */
+  const started = (c: ClassRow) => date < now.date || (isToday && (timeToMin(c.start_time) ?? 0) <= now.minutes)
+  const openIds = new Set(shown.filter((c) => (c.id in ov ? ov[c.id] : started(c) && !doneIds.has(c.id))).map((c) => c.id))
+  const clashes = useMemo(() => dayClashes(m, date, classesOn(m, date)).byClass, [m, date])
+  const actions = useClassActions()
+
   // Mở trang hôm nay: cuộn tới lớp đang học, không có thì lớp sắp tới gần nhất (một lần mỗi ngày đang xem).
+  // Link từ Tổng quan (?lop=<id>): mở sẵn và cuộn tới đúng lớp đó.
   const scrolledFor = useRef<string | null>(null)
+  const lop = params.get("lop")
   useEffect(() => {
-    if (!isToday || showAll || scrolledFor.current === date || !list.length) return
+    if (!lop || !list.some((c) => c.id === lop)) return
+    scrolledFor.current = date
+    if (!(lop in ov)) setOv(lop, true)
+    setParams((p) => (p.delete("lop"), p), { replace: true })
+    requestAnimationFrame(() => scrollToClass(lop, false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lop, list])
+  useEffect(() => {
+    if (lop || !isToday || showAll || scrolledFor.current === date || !list.length) return
     scrolledFor.current = date
     const target = list.find((c) => (timeToMin(c.end_time) ?? 0) > now.minutes)
     if (!target || target.id === list[0].id) return
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    requestAnimationFrame(() => document.getElementById(`lop-${target.id}`)?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }))
-  }, [isToday, showAll, date, list, now.minutes])
+    requestAnimationFrame(() => scrollToClass(target.id, !reduce))
+  }, [lop, isToday, showAll, date, list, now.minutes])
 
   const filterControl = (
     <Segmented
@@ -328,20 +257,23 @@ function DailyAttendance() {
       />
 
       {shown.length ? (
-        shown.map((c) => (
-          <ClassCard
-            key={c.id}
-            c={c}
+        <Card className="@container overflow-hidden">
+          <ClassRows
             date={date}
-            timing={timingOf(c)}
-            collapsed={c.id in ov ? !ov[c.id] : doneIds.has(c.id)}
-            onOpen={() => setOv(c.id, true)}
-            onTouch={() => {
-              if (!(c.id in ov)) setOv(c.id, true)
+            list={shown}
+            open={openIds}
+            onToggle={(id) => setOv(id, !openIds.has(id))}
+            onTouch={(id) => {
+              if (!(id in ov)) setOv(id, true)
             }}
-            onCollapse={() => setOv(c.id, false)}
+            menu={(c) => actions.menu(c, date)}
+            clashes={clashes}
+            extra={(c) => {
+              const t = timingOf(c)
+              return t === "live" ? <Badge className={GOLD_BADGE}>Đang học</Badge> : t === "soon" ? <Badge>Sắp học</Badge> : null
+            }}
           />
-        ))
+        </Card>
       ) : list.length ? (
         <Card>
           <EmptyState icon={CheckCheck} title="Các lớp trong ngày đã điểm danh xong" action={<Button onClick={() => setFilter("all")}>Xem tất cả lớp</Button>} />
@@ -362,6 +294,7 @@ function DailyAttendance() {
       )}
 
       <ExtraShifts date={date} />
+      {actions.dialogs}
     </div>
   )
 }

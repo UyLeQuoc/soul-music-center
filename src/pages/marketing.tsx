@@ -6,7 +6,7 @@ import { useState } from "react"
 import { Link } from "react-router"
 import { AlertTriangle, ExternalLink, Eye, Megaphone, MoreHorizontal, Pencil, Plus, Receipt, RefreshCw, Trash2, TrendingUp, UserCheck, Users, Wallet } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { AnimatedNumber, Card, CardHeader, EmptyState, SearchInput, StatCard, Subject } from "@/components/common"
 import { ClearFilters, FilterBar, FilterSelect, NoMatch, ResultCount, countBy, useUrlFilters } from "@/components/filter-bar"
@@ -68,6 +68,7 @@ function PostMenu({ post, onEdit }: { post: Post; onEdit: () => void }) {
         <DropdownMenuItem onSelect={onEdit}>
           <Pencil /> Sửa bài đăng
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void mut.trash("posts", post.id, "bài đăng")}>
           <Trash2 /> Xoá
         </DropdownMenuItem>

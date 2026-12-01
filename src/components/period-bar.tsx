@@ -85,7 +85,7 @@ function JumpButton({ children, ...p }: { children: ReactNode } & React.Componen
     <button
       type="button"
       {...p}
-      className={cn("flex h-10 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-medium tabular-nums transition-colors hover:bg-foreground/5 max-sm:flex-1", p.className)}
+      className={cn("flex h-10 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-medium tabular-nums transition-colors hover:bg-item-hover max-sm:flex-1", p.className)}
     >
       <CalendarDays className="size-4 shrink-0 text-primary" aria-hidden />
       <span className="min-w-0 truncate">{children}</span>

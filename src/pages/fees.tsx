@@ -1,5 +1,6 @@
 /* Học phí — lập phiếu báo, thu tiền, in phiếu báo / biên lai (gộp được nhiều học viên cùng phụ huynh). */
 import { useEffect, useMemo, useState } from "react"
+import { InvoiceStatus, OVERDUE_DAYS, RemainingText, isOverdue } from "@/components/status-badges"
 import { useSearchParams } from "react-router"
 import { AlarmClock, BellRing, CalendarDays, CheckCheck, FileText, MoreHorizontal, Pencil, Plus, Receipt, Trash2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
@@ -23,7 +24,7 @@ import { StudentLink } from "@/components/student-panel"
 import { PrintDocDialog } from "@/components/fees/print-doc"
 import { useMutations } from "@/lib/data"
 import { invoiceKind, live } from "@/lib/domain"
-import { matches, money, shiftDate, thisMonth, today, vMonth, vd, vdShort, vnCompare } from "@/lib/format"
+import { matches, money, thisMonth, vMonth, vd, vnCompare } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { Invoice } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -55,7 +56,7 @@ function DueCard({ onCreated }: { onCreated: (inv: Invoice) => void }) {
                     <StudentLink id={s.id} name={s.name} avatar={28} className="-my-1 py-1" />
                   </p>
                   <p className="flex min-w-0 items-center gap-2 text-xs text-muted">
-                    <span className="shrink-0 font-medium text-[var(--error-strong)] tabular-nums">còn {rem} buổi</span>
+                    <RemainingText n={rem} />
                     <span className="shrink-0">·</span>
                     <Subject name={s.subject} className="min-w-0" />
                   </p>
@@ -95,24 +96,6 @@ function DueCard({ onCreated }: { onCreated: (inv: Invoice) => void }) {
         <p className="px-4 pb-4 text-sm text-muted sm:px-5">Chưa có học viên nào sắp hết buổi.</p>
       )}
     </Card>
-  )
-}
-
-/** Phiếu chưa thu lập từ hơn 7 ngày trước: nhắc gọi lại. */
-const OVERDUE_DAYS = 7
-const isOverdue = (i: Invoice) => !i.paid && i.issue_date < shiftDate(today(), -OVERDUE_DAYS)
-
-function StatusBadge({ i }: { i: Invoice }) {
-  if (i.paid) return <Badge tone="success">Đã thu {vdShort(i.paid_date)}</Badge>
-  return (
-    <span className="inline-flex flex-wrap gap-1">
-      <Badge tone="warning">Chưa thu</Badge>
-      {isOverdue(i) ? (
-        <Badge tone="danger">
-          <AlarmClock className="size-3" aria-hidden /> Quá {OVERDUE_DAYS} ngày
-        </Badge>
-      ) : null}
-    </span>
   )
 }
 
@@ -238,7 +221,7 @@ export default function FeesPage() {
       {!i.paid ? <QuickPayButton invoices={[i]} onMore={() => setPaying(i)} className="hidden @3xl:inline-flex" /> : null}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Thao tác với phiếu">
+          <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label="Thao tác với phiếu">
             <MoreHorizontal />
           </Button>
         </DropdownMenuTrigger>
@@ -513,7 +496,7 @@ export default function FeesPage() {
                       </Td>
                       <Td className="hidden whitespace-nowrap text-muted @5xl:table-cell">{i.maker || "Quản lý"}</Td>
                       <Td>
-                        <StatusBadge i={i} />
+                        <InvoiceStatus i={i} />
                       </Td>
                       <Td className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {actions(i)}
@@ -536,7 +519,7 @@ export default function FeesPage() {
                         {vd(i.issue_date)} · {invoiceKind(i)} · {i.sessions} buổi
                       </p>
                       <div className="mt-1.5 flex items-center gap-2">
-                        <StatusBadge i={i} />
+                        <InvoiceStatus i={i} />
                         <span className="ml-auto text-sm font-medium tabular-nums">{money(i.amount)}</span>
                       </div>
                       {!i.paid ? <QuickPayButton invoices={[i]} onMore={() => setPaying(i)} className="mt-2 h-10 w-full" /> : null}

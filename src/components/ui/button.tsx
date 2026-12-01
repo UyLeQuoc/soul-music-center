@@ -14,7 +14,7 @@ const buttonVariants = cva(
         outline: "border border-border-strong bg-surface text-foreground hover:bg-button-hover",
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
         secondary: "bg-secondary text-foreground hover:bg-secondary-hover",
-        ghost: "bg-transparent text-muted hover:bg-foreground/5 hover:text-foreground",
+        ghost: "bg-transparent text-muted hover:bg-item-hover hover:text-foreground",
         destructive: "bg-[var(--danger-bg)] text-[var(--danger)] hover:bg-[var(--danger-bg-hover)]",
         link: "text-primary underline-offset-4 hover:translate-y-0 hover:underline",
       },

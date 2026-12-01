@@ -20,6 +20,7 @@ import { money, pad, vd } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow, MarkStatus, TeacherStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { RemainingText } from "@/components/status-badges"
 
 export const MARKS: { v: MarkStatus; label: string; on: string }[] = [
   { v: "P", label: MARK_LABEL.P, on: "border-transparent bg-[var(--success-bg)] text-[var(--success)]" },
@@ -32,9 +33,7 @@ const T_STATUS: { v: TeacherStatus; label: string }[] = [
   { v: "M", label: "Dạy bù" },
   { v: "A", label: "Vắng" },
 ]
-export const MARK_TONE = { P: "success", L: "warning", A: "danger", B: "primary" } as const
-/** Vàng kim thương hiệu cho trạng thái tích cực (Học bù, Đang học) để không lẫn với đỏ của lỗi / Không phép. */
-export const GOLD_BADGE = "bg-gold/20 text-[#6b4e0f]"
+export { GOLD_BADGE, MARK_TONE } from "@/components/status-badges"
 
 const nowHHMM = () => {
   const d = new Date()
@@ -290,7 +289,7 @@ export function ClassAttendance({ c, date, onTouch, onCollapse, className }: {
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                   <StudentLink id={x.id} name={x.name} avatar={30} className="min-h-6 text-sm" />
                   <TrialTag id={x.id} />
-                  <span className={cn("shrink-0 text-xs tabular-nums", rem <= 1 ? "font-medium text-[var(--error-strong)]" : "text-muted")}>còn {rem} buổi</span>
+                  <RemainingText n={rem} className="text-xs" />
                   {marks.get(x.id) === "L" ? <MakeupAction studentId={x.id} cls={c} date={date} /> : null}
                 </div>
                 <MarkControls

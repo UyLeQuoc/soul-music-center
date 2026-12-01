@@ -2,7 +2,7 @@
 import type { ReactNode } from "react"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/common"
 import { vdShort } from "@/lib/format"
 import type { ClassRow } from "@/lib/types"
@@ -13,7 +13,7 @@ export function RowActions({ onEdit, onDelete, label }: { onEdit: () => void; on
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={`Thao tác: ${label}`}>
+        <Button variant="ghost" size="icon-sm" className="max-sm:size-10" aria-label={`Thao tác: ${label}`}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
@@ -21,6 +21,7 @@ export function RowActions({ onEdit, onDelete, label }: { onEdit: () => void; on
         <DropdownMenuItem onSelect={onEdit}>
           <Pencil /> Sửa
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={onDelete}>
           <Trash2 /> Xoá
         </DropdownMenuItem>

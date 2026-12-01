@@ -13,6 +13,8 @@ import { financeReport, invoiceKind, live, periodRange, shiftPeriod, sourceOf, t
 import { money, vd } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import { cn } from "@/lib/utils"
+import { StudentLink } from "@/components/student-panel"
+import { InvoiceStatus, isOverdue } from "@/components/status-badges"
 import { FinanceDrilldown, type DrillKey } from "./drilldown"
 
 const pad = (n: number) => String(n).padStart(2, "0")
@@ -379,7 +381,7 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
                 return (
                   <li key={i.id} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm">{s?.name ?? "(đã xoá)"}</p>
+                      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">{s ? <StudentLink id={s.id} name={s.name} className="font-normal" /> : "(đã xoá)"}{isOverdue(i) ? <InvoiceStatus i={i} /> : null}</p>
                       <p className="flex items-center gap-1.5 text-xs text-muted">
                         {vd(i.issue_date)} · {invoiceKind(i)}
                         {s ? (

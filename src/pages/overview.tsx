@@ -2,7 +2,7 @@
    - Quản trị viên (chủ trung tâm, hay xem bằng điện thoại): "Tình hình tháng này" (tiền) + "Cần chú ý" lên đầu,
      rồi việc cần làm, lịch hôm nay.
    - Nhân viên (lễ tân): việc cần làm, số liệu vận hành (không có tiền — Tài chính chỉ quản trị viên xem), lịch hôm nay. */
-import { Fragment, useState, type ReactNode } from "react"
+import { Fragment, useMemo, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 import {
   AlarmClock,
@@ -33,14 +33,18 @@ import { BulkRenewAction } from "@/components/fees/bulk-renew"
 import { useMakeRenew } from "@/components/fees/invoice-forms"
 import { useNow } from "@/components/overview/use-now"
 import { MakeupBadge } from "@/components/schedule/shared"
-import { AvatarStack, StudentLink } from "@/components/student-panel"
+import { ClassRows, dayClashes, useClassActions } from "@/components/schedule/class-rows"
+import { GOLD_BADGE, classProgress } from "@/components/attendance/class-attendance"
+import { StudentLink } from "@/components/student-panel"
 import { StudentStatusBadge, useApplyStatus } from "@/components/students/status"
-import { addMonths, classesOn, effectiveTeacherStatus, financeReport, holdsDue, live, sessionTeacherId } from "@/lib/domain"
-import { DAYS, money, phoneFmt, shiftDate, timeToMin, vd, vdShort, weekday } from "@/lib/format"
+import { addMonths, classesOn, financeReport, holdsDue, live, sessionTeacherId } from "@/lib/domain"
+import { DAYS, money, phoneFmt, timeToMin, vd, vdShort, weekday } from "@/lib/format"
 import { useAuth } from "@/lib/auth"
 import { useM } from "@/lib/model-context"
 import type { ClassRow, Student } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { FollowUpBadge } from "@/components/leads/kanban"
+import { InvoiceStatus, RemainingText, isOverdue } from "@/components/status-badges"
 import { PersonAvatar } from "@/components/person-avatar"
 
 const CLOSED = new Set(["Thành công", "Không thành công"])
@@ -100,7 +104,7 @@ function TodoCard() {
 
   // (a) Lớp hôm nay chưa điểm danh: đến giờ (bắt đầu trước 30 phút tới) đứng trước.
   const pendingClasses = classesOn(m, date)
-    .filter((c) => !effectiveTeacherStatus(m, date, c.id) && m.marks(date, c.id).size === 0)
+    .filter((c) => !classProgress(m, date, c).complete)
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
   const dueClasses = pendingClasses.filter((c) => (timeToMin(c.start_time) ?? 0) <= now.minutes + 30)
   const laterCount = pendingClasses.length - dueClasses.length
@@ -146,7 +150,7 @@ function TodoCard() {
             key={c.id}
             action={
               <Button size="sm" asChild>
-                <Link to="/diem-danh">Điểm danh</Link>
+                <Link to={`/diem-danh?lop=${c.id}`}>Điểm danh</Link>
               </Button>
             }
           >
@@ -198,7 +202,8 @@ function TodoCard() {
               <StudentLink id={s.id} name={s.name} className="min-h-6 text-sm" />
               <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted">
                 <Subject name={s.subject} className="min-w-0" />
-                <span className={cn("shrink-0 tabular-nums", rem <= 0 ? "font-medium text-[var(--error-strong)]" : "text-[var(--warning)]")}>· còn {rem} buổi</span>
+                <span className="shrink-0">·</span>
+                <RemainingText n={rem} />
               </p>
             </Row>
           )
@@ -225,8 +230,9 @@ function TodoCard() {
             }
           >
             <StudentLink id={i.student_id} className="min-h-6 text-sm" />
-            <p className="truncate text-xs text-muted tabular-nums">
+            <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted tabular-nums">
               {money(i.amount)} · lập {vdShort(i.issue_date)}
+              {isOverdue(i) ? <InvoiceStatus i={i} /> : null}
             </p>
           </Row>
         )}
@@ -241,7 +247,6 @@ function TodoCard() {
         count={calls.length}
         items={calls}
         render={(l) => {
-          const overdue = (l.follow_up_date ?? "") < date
           return (
             <Row
               key={l.id}
@@ -254,7 +259,7 @@ function TodoCard() {
             >
               <p className="flex min-w-0 items-center gap-2 text-sm">
                 <span className="truncate font-medium">{l.name}</span>
-                {overdue ? <Badge tone="danger">Quá hẹn {vdShort(l.follow_up_date)}</Badge> : <Badge tone="warning">Hôm nay</Badge>}
+                <FollowUpBadge l={l} />
               </p>
               <p className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted">
                 {l.phone ? (
@@ -363,14 +368,27 @@ function MiniStat({ label, value, tone, className, icon: Icon }: { label: string
   )
 }
 
+/** Đang học / sắp học (trong 60 phút tới), như trang Điểm danh */
+const timingOf = (now: { minutes: number }, c: ClassRow) => {
+  const st = timeToMin(c.start_time) ?? 0
+  const en = timeToMin(c.end_time) ?? 0
+  if (now.minutes >= st && now.minutes < en) return "live"
+  if (st > now.minutes && st - now.minutes <= 60) return "soon"
+  return null
+}
+
 function TodaySchedule() {
   const m = useM()
   const now = useNow()
   const date = now.date
   const wd = weekday(date)
   const list = classesOn(m, date)
+  const [open, setOpen] = useState<Set<string>>(() => new Set())
+  const clashes = useMemo(() => dayClashes(m, date, list).byClass, [m, date, list])
+  const actions = useClassActions()
   return (
     <Card className="min-w-0">
+      {actions.dialogs}
       <CardHeader icon={CalendarDays}
         title={`Lịch hôm nay · ${DAYS[wd]}`}
         description={list.length ? `${list.length} buổi theo lịch` : undefined}
@@ -390,59 +408,21 @@ function TodaySchedule() {
         </Button>
       </div>
       {list.length ? (
-        <ul className="mt-3 divide-y divide-border border-t border-border">
-          {list.map((c) => {
-            const s = m.session(date, c.id)
-            const tid = sessionTeacherId(m, date, c)
-            const off = s?.teacher_status === "A"
-            const sub = !!(c.teacher_id && tid && tid !== c.teacher_id)
-            const start = timeToMin(c.start_time) ?? 0
-            const end = timeToMin(c.end_time) ?? 0
-            const ongoing = now.minutes >= start && now.minutes < end
-            const done = end <= now.minutes
-            return (
-              <li key={c.id} className={cn("flex items-start gap-3 px-4 py-3 sm:px-5", ongoing && "bg-gold/10 [&_.text-muted]:text-foreground/75")}>
-                <span className={cn("w-12 shrink-0 text-sm font-semibold tabular-nums", done && "text-muted")}>
-                  {c.start_time}
-                  <span className="block text-xs font-normal text-muted">{c.end_time}</span>
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-pretty">
-                    <Subject name={c.subject} className="mr-1.5 align-middle font-medium" />
-                    {c.is_makeup ? (
-                      <span className="mr-1.5 inline-block align-middle">
-                        <MakeupBadge c={c} />
-                      </span>
-                    ) : null}
-                    {c.student_ids.length ? (
-                      c.student_ids.map((id, i) => (
-                        <span key={id}>
-                          <span className="whitespace-nowrap">
-                            {i === 0 ? <span className="text-muted">· </span> : null}
-                            <StudentLink id={id} className="min-h-6 align-middle font-normal text-foreground/80" />
-                            {i < c.student_ids.length - 1 ? <span className="text-muted">,</span> : null}
-                          </span>{" "}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-muted">· Chưa có học viên</span>
-                    )}
-                  </p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
-                    {ongoing ? <Badge className="bg-gold/20 text-[#6b4e0f]">Đang học</Badge> : null}
-                    <span>{m.teacher(tid)?.name ?? "Chưa có GV"}</span>
-                    {c.room ? <span>· {c.room}</span> : null}
-                    {sub && !off ? <Badge tone="warning">thay {m.teacher(c.teacher_id)?.name}</Badge> : null}
-                    {off ? <Badge tone="danger">GV nghỉ</Badge> : null}
-                  </p>
-                </div>
-                <span className="hidden shrink-0 self-center sm:block">
-                  <AvatarStack ids={c.student_ids} size={28} />
-                </span>
-              </li>
-            )
-          })}
-        </ul>
+        <div className="@container mt-3 border-t border-border">
+          {/* Cùng dòng lớp + khung điểm danh như Lịch học và Điểm danh */}
+          <ClassRows
+            date={date}
+            list={list}
+            open={open}
+            onToggle={(id) => setOpen((x) => (x.has(id) ? new Set([...x].filter((y) => y !== id)) : new Set([...x, id])))}
+            menu={(c) => actions.menu(c, date)}
+            clashes={clashes}
+            extra={(c) => {
+              const t = timingOf(now, c)
+              return t === "live" ? <Badge className={GOLD_BADGE}>Đang học</Badge> : t === "soon" ? <Badge>Sắp học</Badge> : null
+            }}
+          />
+        </div>
       ) : (
         <EmptyState icon={CalendarX2} title="Hôm nay không có buổi nào theo lịch" description="Xem cả tuần ở Lịch học." />
       )}
@@ -520,11 +500,11 @@ function OwnerPulse() {
   const invs = live(m.db.invoices)
   const unpaid = invs.filter((i) => !i.paid)
   const owe = unpaid.reduce((x, i) => x + (Number(i.amount) || 0), 0)
-  const stale = unpaid.filter((i) => i.issue_date <= shiftDate(date, -7))
+  const stale = unpaid.filter(isOverdue)
   const staleSum = stale.reduce((x, i) => x + (Number(i.amount) || 0), 0)
 
   const today = classesOn(m, date)
-  const missed = today.filter((c) => (timeToMin(c.end_time) ?? 0) <= now.minutes && !effectiveTeacherStatus(m, date, c.id) && m.marks(date, c.id).size === 0)
+  const missed = today.filter((c) => (timeToMin(c.end_time) ?? 0) <= now.minutes && !classProgress(m, date, c).complete)
   const teacherOff = today.filter((c) => m.session(date, c.id)?.teacher_status === "A").length
   const subs = today.filter((c) => {
     const tid = sessionTeacherId(m, date, c)

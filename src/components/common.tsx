@@ -265,7 +265,7 @@ export function DateNav({ value, onChange, step = 1, label, todayLabel = "Hôm n
           <button
             type="button"
             aria-label="Chọn ngày"
-            className="flex h-10 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-medium tabular-nums transition-colors hover:bg-foreground/5 max-sm:flex-1"
+            className="flex h-10 min-w-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-medium tabular-nums transition-colors hover:bg-item-hover max-sm:flex-1"
           >
             <CalendarDays className="size-4 shrink-0 text-primary" aria-hidden />
             <span className="min-w-0 truncate">{label ?? dayTitle(value)}</span>
@@ -462,7 +462,7 @@ export function MonthNav({ value, onChange }: { value: string; onChange: (v: str
         <ChevronLeft />
       </Button>
       <MonthPicker value={value} onChange={onChange}>
-        <button type="button" aria-label="Chọn tháng" className="flex h-10 min-w-32 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-medium tabular-nums transition-colors hover:bg-foreground/5">
+        <button type="button" aria-label="Chọn tháng" className="flex h-10 min-w-32 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-medium tabular-nums transition-colors hover:bg-item-hover">
           {vMonth(value)}
           <ChevronDown className="size-3.5 text-muted" aria-hidden />
         </button>
