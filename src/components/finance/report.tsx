@@ -4,6 +4,7 @@
 import { PlatformIcon } from "@/components/platform-icon"
 import { useMemo, useState, type ReactNode } from "react"
 import { ArrowLeftRight, BarChart3, ChevronRight, CreditCard, FileBarChart, HandCoins, Megaphone, Music, PieChart, Receipt, TrendingDown, TrendingUp, Users, Wallet, type LucideIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { AnimatedNumber, Card, CardHeader, StatCard, Subject, Td, Th } from "@/components/common"
 import { BarList, Donut, GroupedBarsLine, LineChart, SERIES, SERIES_OTHER, type Part } from "@/components/charts/charts"
 import type { usePeriod } from "@/components/period-bar"
@@ -174,6 +175,17 @@ export function FinanceReport({ period }: { period: ReturnType<typeof usePeriod>
         <StatCard label="Công nợ phải thu" value={<AnimatedNumber value={recTotal} money />} sub={`${receivables.length} phiếu chưa thu`} tone={recTotal ? "warning" : undefined} icon={HandCoins} />
       </section>
 
+      {/* Kỳ mới bắt đầu (VD đầu tháng) chưa có doanh thu thì biểu đồ trống: chỉ đường sang kỳ trước */}
+      {!C.revenue && P.revenue ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-[var(--warning-border,var(--border))] bg-[var(--warning-bg)] px-4 py-3 text-sm sm:flex-row sm:items-center sm:gap-4">
+          <p className="min-w-0 flex-1 text-pretty">
+            {period.label} chưa có doanh thu nên các biểu đồ còn trống. {plab} có doanh thu <span className="font-medium tabular-nums">{money(P.revenue)}</span>.
+          </p>
+          <Button variant="outline" className="shrink-0" onClick={() => period.shift(-1)}>
+            Xem {plab}
+          </Button>
+        </div>
+      ) : null}
       {/* Hai biểu đồ tròn: doanh thu chia theo môn, chi phí chia theo khoản (lương GV, NV, mặt bằng…), kèm % từng phần. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard icon={Music} title="Doanh thu theo môn học" description={`${period.label} · % trên tổng doanh thu`}>
