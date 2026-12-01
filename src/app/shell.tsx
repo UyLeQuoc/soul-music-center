@@ -84,10 +84,13 @@ function BranchSwitcher() {
   return (
     <div className="px-3 pt-3">
       <Select value={branchId} onValueChange={setBranchId}>
-        <SelectTrigger className="h-10 w-full border-border-strong bg-transparent text-foreground" aria-label="Chi nhánh đang xem">
-          <span className="flex min-w-0 items-center gap-2">
+        <SelectTrigger className="min-h-10 w-full border-border-strong bg-transparent text-foreground whitespace-normal data-[size=default]:h-auto" aria-label="Chi nhánh đang xem">
+          {/* Tên chi nhánh dài thì xuống dòng trong ô, luôn đọc đủ, không tràn ra ngoài sidebar */}
+          <span className="flex min-w-0 flex-1 items-center gap-2">
             <Building2 className="size-4 shrink-0 text-primary" aria-hidden />
-            <SelectValue />
+            <span className="min-w-0 flex-1 text-left leading-snug text-pretty">
+              <SelectValue />
+            </span>
           </span>
         </SelectTrigger>
         <SelectContent>
@@ -215,7 +218,7 @@ export function Shell() {
     <StudentPanelProvider>
     <div className="min-h-dvh">
       {/* Sidebar desktop */}
-      <aside className="force-dark fixed inset-y-0 left-0 z-30 hidden w-60 flex-col bg-surface text-foreground lg:flex">
+      <aside className="force-dark fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-surface text-foreground lg:flex">
         <Brand />
         <BranchSwitcher />
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -224,7 +227,7 @@ export function Shell() {
         <AccountBox />
       </aside>
 
-      <div className="flex min-w-0 flex-col lg:pl-60">
+      <div className="flex min-w-0 flex-col lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface px-4 shadow-[0_1px_0_rgb(60_30_20/0.03)] before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-linear-to-r before:from-primary before:via-primary before:to-gold before:content-[''] lg:px-6">
           <h1 className="min-w-0 flex-1 truncate text-base font-semibold">
             {title}
