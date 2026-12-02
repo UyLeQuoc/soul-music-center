@@ -492,6 +492,7 @@ function Delta({ now, before }: { now: number; before: number }) {
 /** Khối đầu trang của chủ trung tâm: tiền tháng này + những chỗ cần chú ý. */
 function OwnerPulse() {
   const m = useM()
+  const { canSee } = useAuth()
   const now = useNow()
   const date = now.date
   const a = `${date.slice(0, 7)}-01`
@@ -562,11 +563,13 @@ function OwnerPulse() {
           title="Tình hình tháng này"
           description={`01/${date.slice(5, 7)} – ${vd(date).slice(0, 5)} · tạm tính`}
           actions={
-            <Button variant="ghost" size="sm" asChild>
-              <Link to="/tai-chinh">
-                Chi tiết <ChevronRight />
-              </Link>
-            </Button>
+            canSee("/tai-chinh") ? (
+              <Button variant="ghost" size="sm" asChild>
+                <Link to="/tai-chinh">
+                  Chi tiết <ChevronRight />
+                </Link>
+              </Button>
+            ) : null
           }
         />
         <div className="flex flex-col gap-3 p-4 sm:p-5">

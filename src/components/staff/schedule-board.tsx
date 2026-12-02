@@ -38,17 +38,18 @@ function usePeople(type: Kind) {
     .map((s) => ({ id: s.id, name: s.name, sub: s.role }))
 }
 
-export function ScheduleBoard({ type }: { type: Kind }) {
+export function ScheduleBoard({ type, lockPersonId }: { type: Kind; lockPersonId?: string }) {
   const m = useM()
   const mut = useMutations()
   const word = WORD[type]
-  const people = usePeople(type)
+  const allPeople = usePeople(type)
+  const people = lockPersonId ? allPeople.filter((p) => p.id === lockPersonId) : allPeople
   const toneOf = new Map(people.map((p, i) => [p.id, i]))
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "(đã xoá)"
   const [params, setParams] = useSearchParams()
   const week = params.get("tuan") ?? today()
   const setWeek = (d: string) => setParams((p) => (p.set("tuan", d), p), { replace: true })
-  const who = params.get("ai") ?? ""
+  const who = lockPersonId || (params.get("ai") ?? "")
   const setWho = (v: string) => setParams((p) => (v ? p.set("ai", v) : p.delete("ai"), p), { replace: true })
   const [w1, w2] = weekRange(week)
   const dates = WEEK_ORDER.map((_, i) => shiftDate(w1, i))
@@ -81,7 +82,11 @@ export function ScheduleBoard({ type }: { type: Kind }) {
         }
     })
 
-  const changes = dates.flatMap((d) => changesOn(m, type, d).filter((r) => !who || r.person_id === who || r.cover_for === who).map((r) => ({ d, r })))
+  const changes = dates.flatMap((d) =>
+    changesOn(m, type, d)
+      .filter((r) => (lockPersonId ? r.person_id === lockPersonId && r.kind !== "cover" : !who || r.person_id === who || r.cover_for === who))
+      .map((r) => ({ d, r })),
+  )
   const hoursBy = new Map<string, number>()
   for (const list of plans) for (const b of list) hoursBy.set(b.personId, (hoursBy.get(b.personId) ?? 0) + dur(b.start, b.end))
 
@@ -89,10 +94,23 @@ export function ScheduleBoard({ type }: { type: Kind }) {
     const start = String(v.start_time)
     const end = String(v.end_time)
     if (toMin(end) <= toMin(start)) return "Giờ kết thúc phải sau giờ bắt đầu"
-    const base = { person_type: type, person_id: String(v.person_id), start_time: start, end_time: end, kind, cover_for: "", note: String(v.note ?? ""), meta: {} }
+    const personId = lockPersonId || String(v.person_id)
+    const base = { person_type: type, person_id: personId, start_time: start, end_time: end, kind, cover_for: "", note: String(v.note ?? ""), meta: {} }
     const r = form?.row
     if (r) {
-      await mut.save("schedules", { ...(r as unknown as Record<string, unknown>), ...base, meta: r.meta ?? {}, kind: r.kind, cover_for: r.cover_for, weekday: r.on_date ? null : Number(v.weekday), on_date: r.on_date ? String(v.on_date) : null }, "Đã lưu")
+      await mut.save(
+        "schedules",
+        {
+          ...(r as unknown as Record<string, unknown>),
+          ...base,
+          meta: r.meta ?? {},
+          kind: lockPersonId ? kind : r.kind,
+          cover_for: lockPersonId ? "" : r.cover_for,
+          weekday: r.on_date ? null : Number(v.weekday),
+          on_date: r.on_date ? String(v.on_date) : null,
+        },
+        "Đã lưu",
+      )
       return
     }
     if (v.repeat === "date") {
@@ -108,22 +126,24 @@ export function ScheduleBoard({ type }: { type: Kind }) {
 
   const initial = (): Values => {
     const r = form?.row
-    if (r) return { person_id: r.person_id, repeat: r.on_date ? "date" : "week", weekday: String(r.weekday ?? 1), weekdays: [], on_date: r.on_date ?? "", start_time: r.start_time, end_time: r.end_time, note: r.note }
-    return { person_id: who, repeat: "week", weekday: "1", weekdays: [], on_date: today(), start_time: type === "staff" ? "15:30" : "14:00", end_time: type === "staff" ? "20:30" : "20:00", note: "", ...form?.prefill }
+    if (r) return { person_id: lockPersonId || r.person_id, repeat: r.on_date ? "date" : "week", weekday: String(r.weekday ?? 1), weekdays: [], on_date: r.on_date ?? "", start_time: r.start_time, end_time: r.end_time, note: r.note }
+    return { person_id: lockPersonId || who, repeat: "week", weekday: "1", weekdays: [], on_date: today(), start_time: type === "staff" ? "15:30" : "14:00", end_time: type === "staff" ? "20:30" : "20:00", note: "", ...form?.prefill }
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <DateNav value={week} onChange={setWeek} step={7} todayLabel="Tuần này" label={`Tuần ${vdShort(w1)} – ${vdShort(w2)}`} />
-        <FilterSelect
-          label={`Xem lịch của một ${word.person.toLowerCase()}`}
-          allLabel={type === "staff" ? "Mọi nhân viên" : "Mọi giáo viên"}
-          value={who}
-          onChange={setWho}
-          className="sm:w-48"
-          options={people.map((p) => ({ value: p.id, label: p.name }))}
-        />
+        {!lockPersonId ? (
+          <FilterSelect
+            label={`Xem lịch của một ${word.person.toLowerCase()}`}
+            allLabel={type === "staff" ? "Mọi nhân viên" : "Mọi giáo viên"}
+            value={who}
+            onChange={setWho}
+            className="sm:w-48"
+            options={people.map((p) => ({ value: p.id, label: p.name }))}
+          />
+        ) : null}
         <Button variant="default" className="sm:ml-auto" onClick={() => setForm({ row: null })}>
           <Plus /> {word.add}
         </Button>
@@ -159,7 +179,7 @@ export function ScheduleBoard({ type }: { type: Kind }) {
             <span className={cn("size-3 rounded-sm border", toneClass("busy"))} aria-hidden /> Giờ đang dạy
           </span>
         ) : null}
-        <span className="text-muted">Khối viền đứt: làm thay hoặc riêng một ngày.</span>
+        <span className="text-muted">{type === "teacher" ? "Khối viền đứt: giờ rảnh riêng một ngày." : "Khối viền đứt: làm thay hoặc riêng một ngày."}</span>
       </div>
 
       {changes.length ? (
@@ -194,7 +214,7 @@ export function ScheduleBoard({ type }: { type: Kind }) {
         </Card>
       ) : null}
 
-      <BlockDialog type={type} pick={pick} onClose={() => setPick(null)} people={people} nameOf={nameOf} onEdit={(row) => setForm({ row })} />
+      <BlockDialog type={type} lockPersonId={lockPersonId} pick={pick} onClose={() => setPick(null)} people={people} nameOf={nameOf} onEdit={(row) => setForm({ row })} />
 
       <FormDialog
         open={!!form}
@@ -202,7 +222,7 @@ export function ScheduleBoard({ type }: { type: Kind }) {
         title={form?.row ? `Sửa ${word.block}` : word.add}
         description={type === "teacher" ? "Giờ GV báo rảnh để nhận lớp. Khi tạo lớp mới, GV rảnh đúng giờ được gợi ý trước." : undefined}
         fields={[
-          { key: "person_id", label: word.person, type: "select", required: true, options: people.map((p) => ({ value: p.id, label: p.sub ? `${p.name} (${p.sub})` : p.name })) },
+          { key: "person_id", label: word.person, type: "select", required: true, hidden: () => !!lockPersonId, options: people.map((p) => ({ value: p.id, label: p.sub ? `${p.name} (${p.sub})` : p.name })) },
           ...(form?.row
             ? []
             : [
@@ -232,8 +252,9 @@ export function ScheduleBoard({ type }: { type: Kind }) {
 }
 
 /** Bấm một khối trên lưới: làm thay / nghỉ ngày đó, sửa hoặc xoá lịch cố định. */
-function BlockDialog({ type, pick, onClose, people, nameOf, onEdit }: {
+function BlockDialog({ type, lockPersonId, pick, onClose, people, nameOf, onEdit }: {
   type: Kind
+  lockPersonId?: string
   pick: { b: PlanBlock; date: string } | null
   onClose: () => void
   people: { id: string; name: string }[]
@@ -244,6 +265,7 @@ function BlockDialog({ type, pick, onClose, people, nameOf, onEdit }: {
   const [sub, setSub] = useState("")
   if (!pick) return null
   const { b, date } = pick
+  if (lockPersonId && (b.personId !== lockPersonId || b.src === "cover")) return null
   const day = `${DAYS[new Date(`${date}T00:00:00`).getDay()]} ${vdShort(date)}`
   const close = () => {
     setSub("")
@@ -267,7 +289,7 @@ function BlockDialog({ type, pick, onClose, people, nameOf, onEdit }: {
         <div className="flex flex-col gap-3">
           {b.src === "week" ? (
             <>
-              {type === "staff" ? (
+              {type === "staff" && !lockPersonId ? (
                 <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
                   <p className="flex items-center gap-1.5 text-sm font-medium">
                     <Repeat2 className="size-4" aria-hidden /> Người làm thay {day}
@@ -354,11 +376,12 @@ function BlockDialog({ type, pick, onClose, people, nameOf, onEdit }: {
                 variant="outline"
                 className="flex-1 text-[var(--error-strong)]"
                 onClick={async () => {
-                  await mut.trash("schedules", b.row.id, b.src === "cover" ? "lịch làm thay" : "ca ngày này")
+                  const lbl = b.src === "cover" ? "lịch làm thay" : type === "teacher" ? "giờ rảnh ngày này" : "ca ngày này"
+                  await mut.trash("schedules", b.row.id, lbl)
                   close()
                 }}
               >
-                <Undo2 /> {b.src === "cover" ? "Huỷ làm thay" : "Xoá ca ngày này"}
+                <Undo2 /> {b.src === "cover" ? "Huỷ làm thay" : type === "teacher" ? "Xoá giờ rảnh ngày này" : "Xoá ca ngày này"}
               </Button>
             </div>
           )}

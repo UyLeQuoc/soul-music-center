@@ -35,7 +35,34 @@ const FIELDS = [
 ]
 
 export default function TeachersPage() {
+  const { isTeacher, profile } = useAuth()
+  const m = useM()
   const [params, setParams] = useSearchParams()
+  if (isTeacher) {
+    const teacherId = profile?.teacher_id ?? ""
+    if (!teacherId) {
+      return (
+        <Card>
+          <EmptyState
+            icon={GraduationCap}
+            title="Tài khoản chưa được gắn với giáo viên nào. Nhờ quản trị viên gắn trong Tài khoản."
+          />
+        </Card>
+      )
+    }
+    if (!m.teachers.some((t) => t.id === teacherId)) {
+      return (
+        <Card>
+          <EmptyState
+            icon={GraduationCap}
+            title="Không tìm thấy giáo viên ở chi nhánh này"
+            description="Kiểm tra lại chi nhánh đang chọn hoặc nhờ quản trị viên kiểm tra trong Tài khoản."
+          />
+        </Card>
+      )
+    }
+    return <ScheduleBoard type="teacher" lockPersonId={teacherId} />
+  }
   const view = params.get("xem") === "lich" ? "lich" : "ds"
   return (
     <div className="flex flex-col gap-4">

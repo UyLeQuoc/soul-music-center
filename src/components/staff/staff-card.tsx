@@ -295,6 +295,7 @@ export function StaffCard() {
 export function ShiftsToday() {
   const m = useM()
   const mut = useMutations()
+  const { canSee } = useAuth()
   const now = useNow()
   const date = now.date
   const duties = dutyList(m, date, now.minutes)
@@ -316,9 +317,11 @@ export function ShiftsToday() {
         title="Ca làm hôm nay"
         description="Theo lịch làm việc và giờ check in / check out thật."
         actions={
-          <Button asChild size="sm" variant="ghost">
-            <Link to="/bao-cao#nhan-vien">Xem báo cáo</Link>
-          </Button>
+          canSee("/bao-cao") ? (
+            <Button asChild size="sm" variant="ghost">
+              <Link to="/bao-cao#nhan-vien">Xem báo cáo</Link>
+            </Button>
+          ) : null
         }
       />
       {pending.map((x) => {

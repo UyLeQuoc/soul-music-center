@@ -6,7 +6,7 @@ import { AlertTriangle } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Card } from "@/components/common"
 import { useNow } from "@/components/overview/use-now"
-import { AttendancePanel, type Clash } from "@/components/schedule/class-rows"
+import { AttendancePanel, TeacherText, type Clash } from "@/components/schedule/class-rows"
 import { ROOMS, subjectDot } from "@/lib/constants"
 import { guestRows } from "@/lib/domain"
 import { DAYS, DAYS_SHORT, timeToMin, vdShort } from "@/lib/format"
@@ -48,7 +48,7 @@ function lanes(list: ClassRow[]) {
 
 export type RoomDay = { weekday: number; date: string; list: ClassRow[]; byClass: Map<string, Clash> }
 
-export function RoomView({ days, room, menu }: { days: RoomDay[]; room: string; menu: (c: ClassRow, date: string) => ReactNode }) {
+export function RoomView({ days, room, menu, readOnly }: { days: RoomDay[]; room: string; menu?: (c: ClassRow, date: string) => ReactNode; readOnly?: boolean }) {
   const m = useM()
   const now = useNow()
   const [pick, setPick] = useState<number | null>(null)
@@ -58,7 +58,7 @@ export function RoomView({ days, room, menu }: { days: RoomDay[]; room: string; 
   const { list, date } = cur
 
   const used = [...new Set(list.map((c) => c.room || NO_ROOM))]
-  const rooms = room ? [room] : [...ROOMS.filter((r) => used.includes(r) || r !== "Tại nhà"), ...used.filter((r) => !ROOMS.includes(r))]
+  const rooms = room ? [room] : readOnly ? used : [...ROOMS.filter((r) => used.includes(r) || r !== "Tại nhà"), ...used.filter((r) => !ROOMS.includes(r))]
   /* Chỉ vẽ từ giờ lớp sớm nhất tới giờ lớp muộn nhất trong ngày; ngoài khoảng đó mọi phòng đều trống. */
   const startMin = Math.min(...list.map((c) => Math.floor(min(c.start_time) / 60) * 60))
   const endMin = Math.max(startMin + 120, ...list.map((c) => Math.ceil(min(c.end_time) / 60) * 60))
@@ -91,7 +91,9 @@ export function RoomView({ days, room, menu }: { days: RoomDay[]; room: string; 
         })}
       </div>
       <p className="px-4 pt-3 text-sm text-pretty text-muted sm:px-5">
-        {DAYS[cur.weekday]} {vdShort(date)}: khoảng trắng là phòng rảnh (trước {hhmm(startMin)} và sau {hhmm(endMin)} mọi phòng đều trống). Bấm vào lớp để điểm danh.
+        {readOnly
+          ? `${DAYS[cur.weekday]} ${vdShort(date)}: lịch dạy theo phòng.`
+          : `${DAYS[cur.weekday]} ${vdShort(date)}: khoảng trắng là phòng rảnh (trước ${hhmm(startMin)} và sau ${hhmm(endMin)} mọi phòng đều trống). Bấm vào lớp để điểm danh.`}
       </p>
 
       <div className="mt-3 overflow-x-auto scrollbar-clean">
@@ -157,7 +159,7 @@ export function RoomView({ days, room, menu }: { days: RoomDay[]; room: string; 
                                 "group relative flex size-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-surface py-1 pr-1 pl-2.5 text-left text-xs leading-4 shadow-[var(--elevation-card)] transition-colors hover:bg-item-hover",
                                 clash?.teacher ? "border-[var(--warning)]/60" : "border-border-strong",
                               )}
-                              aria-label={`${c.start_time}–${c.end_time} ${c.subject} ${names}, phòng ${r}. Bấm để điểm danh`}
+                              aria-label={`${c.start_time}–${c.end_time} ${c.subject} ${names}, phòng ${r}${readOnly ? "" : ". Bấm để điểm danh"}`}
                             >
                               <span className={cn("absolute inset-y-0 left-0 w-1", subjectDot(c.subject))} aria-hidden />
                               <span className="flex items-center gap-1 font-medium tabular-nums">
@@ -177,11 +179,25 @@ export function RoomView({ days, room, menu }: { days: RoomDay[]; room: string; 
                                 </span>{" "}
                                 · {c.subject} · Phòng {c.room || "—"}
                               </p>
-                              {menu(c, date)}
+                              {!readOnly && menu ? menu(c, date) : null}
                             </div>
-                            <div className="max-h-[60vh] overflow-y-auto p-2">
-                              <AttendancePanel c={c} date={date} onClose={() => setOpenId(null)} />
-                            </div>
+                            {readOnly ? (
+                              <div className="flex flex-col gap-1.5 px-4 py-3 text-sm">
+                                <div className="flex items-center gap-2">
+                                  <span className="shrink-0 text-xs text-muted">Giáo viên:</span>
+                                  <TeacherText c={c} date={date} />
+                                </div>
+                                <p className="text-pretty">
+                                  <span className="text-xs text-muted">Học viên: </span>
+                                  {names || <span className="text-muted">Chưa có học viên</span>}
+                                </p>
+                                {c.note ? <p className="text-xs text-pretty text-muted">{c.note}</p> : null}
+                              </div>
+                            ) : (
+                              <div className="max-h-[60vh] overflow-y-auto p-2">
+                                <AttendancePanel c={c} date={date} onClose={() => setOpenId(null)} />
+                              </div>
+                            )}
                           </PopoverContent>
                         </Popover>
                       </div>

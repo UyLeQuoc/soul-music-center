@@ -9,6 +9,7 @@ import { Badge, Subject } from "@/components/common"
 import { useMakeRenew } from "@/components/fees/invoice-forms"
 import { CourseReportDialog } from "@/components/students/course-report"
 import { StatusDialog, StudentStatusBadge } from "@/components/students/status"
+import { useAuth } from "@/lib/auth"
 import { TRIAL_SUBJECT, invoiceKind, live, sessionTeacherId, sourceOf } from "@/lib/domain"
 import { DAYS, money, phoneFmt, today, vd, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
@@ -39,8 +40,19 @@ export function TrialTag({ id }: { id: string }) {
 /** Tên học viên bấm được → mở hồ sơ. Dùng thay cho chữ tên trơn ở mọi bảng, danh sách. */
 export function StudentLink({ id, name, className, avatar }: { id: string; name?: string; className?: string; /** Cỡ avatar (px); bỏ trống = chỉ tên */ avatar?: number }) {
   const { open } = useStudentPanel()
+  const { canSee } = useAuth()
   const m = useM()
   const label = name ?? m.student(id)?.name ?? "—"
+  if (!canSee("/hoc-vien")) {
+    if (avatar)
+      return (
+        <span className={cn("-my-1 inline-flex max-w-full min-w-0 items-center gap-2 py-1 text-left font-medium", className)}>
+          <PersonAvatar name={label} seed={id} size={avatar} />
+          <span className="min-w-0 truncate">{label}</span>
+        </span>
+      )
+    return <span className={cn("font-medium", className)}>{label}</span>
+  }
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation()
     open(id)
@@ -297,9 +309,13 @@ function Profile({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 export function StudentPanelProvider({ children }: { children: ReactNode }) {
+  const { canSee } = useAuth()
   const [id, setId] = useState<string | null>(null)
+  const open = (sid: string) => {
+    if (canSee("/hoc-vien")) setId(sid)
+  }
   return (
-    <Ctx.Provider value={{ open: setId }}>
+    <Ctx.Provider value={{ open }}>
       {children}
       <Sheet open={!!id} onOpenChange={(v) => !v && setId(null)}>
         <SheetContent side="right" className="gap-0 overflow-y-auto bg-surface p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">

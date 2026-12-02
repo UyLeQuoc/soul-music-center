@@ -1,11 +1,13 @@
 /* Tạo tài khoản (dùng để tạo admin đầu tiên; sau đó admin tạo tài khoản trong app).
-   Chạy: node --env-file=.env.local scripts/create-user.ts <email> <mật-khẩu> "<Họ tên>" [admin|staff] [chi-nhánh,chi-nhánh…]
-   Nhân viên cần ít nhất một chi nhánh (mặc định cn1). */
+   Chạy: node --env-file=.env.local scripts/create-user.ts <email> <mật-khẩu> "<Họ tên>" [admin|branch_admin|manager|staff|teacher] [chi-nhánh,chi-nhánh…]
+   Các vai trò ngoài admin cần ít nhất một chi nhánh (mặc định cn1). */
 import { createClient } from "@supabase/supabase-js"
 
+const ROLES = new Set(["admin", "branch_admin", "manager", "staff", "teacher"])
 const [email, password, fullName = "", role = "admin", branches = "cn1"] = process.argv.slice(2)
 const branchIds = branches.split(",").map((x) => x.trim()).filter(Boolean)
-if (!email || !password) throw new Error('Cách dùng: create-user.ts <email> <mật-khẩu> "<Họ tên>" [admin|staff]')
+if (!email || !password || !ROLES.has(role))
+  throw new Error('Cách dùng: create-user.ts <email> <mật-khẩu> "<Họ tên>" [admin|branch_admin|manager|staff|teacher] [chi-nhánh,chi-nhánh…]')
 const url = process.env.SUPABASE_URL
 const key = process.env.SUPABASE_SECRET_KEY
 if (!url || !key) throw new Error("Thiếu SUPABASE_URL / SUPABASE_SECRET_KEY trong .env.local")

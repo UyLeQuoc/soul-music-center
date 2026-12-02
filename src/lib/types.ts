@@ -1,4 +1,4 @@
-export type Role = "admin" | "staff"
+export type Role = "admin" | "branch_admin" | "manager" | "staff" | "teacher"
 
 export interface Profile {
   id: string
@@ -9,6 +9,8 @@ export interface Profile {
   created_at: string
   /** Chi nhánh được vào (quản trị viên vào tất cả) */
   branch_ids: string[]
+  /** Giáo viên gắn với tài khoản (khi role = "teacher") */
+  teacher_id?: string | null
 }
 
 export interface Branch {

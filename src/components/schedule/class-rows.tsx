@@ -92,10 +92,18 @@ export function TeacherText({ c, date }: { c: ClassRow; date: string }) {
 
 /** "2/4 · còn 2 chỗ" — chỗ của lớp, đi cùng môn học như cột môn ở bảng cũ. */
 /** Sĩ số buổi đó: tính cả học bù học chung và khách học thử của đúng ngày đang xem. */
-export function SlotText({ c, date }: { c: ClassRow; date?: string }) {
+export function SlotText({ c, date, readOnly }: { c: ClassRow; date?: string; readOnly?: boolean }) {
   const m = useM()
   if (c.is_makeup) return <span className="text-muted tabular-nums">{c.student_ids.length} HV</span>
   const s = date ? seatsOn(m, date, c) : { total: c.student_ids.length, guests: 0, trials: 0, free: freeSlots(c) }
+  if (readOnly) {
+    const extra = [s.guests ? `${s.guests} bù` : "", s.trials ? `${s.trials} thử` : ""].filter(Boolean).join(", ")
+    return (
+      <span className="whitespace-nowrap text-muted tabular-nums">
+        {s.total} HV{extra ? ` (${extra})` : ""}
+      </span>
+    )
+  }
   const n = s.total
   const cap = capacity(c)
   const f = s.free
@@ -243,16 +251,18 @@ export function AttendancePanel({ c, date, onClose, onTouch }: { c: ClassRow; da
 
 /** Các lớp của một ngày: bảng (màn rộng, @4xl) hoặc danh sách (màn hẹp). Bấm dòng hay nút Điểm danh để mở khung ngay dưới.
     Đặt trong một khung có `@container`. `open` là các lớp đang mở; `extra` thêm nhãn riêng (VD Đang học). */
-export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, extra }: {
+export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, extra, readOnly }: {
   date: string
   list: ClassRow[]
   open: Set<string>
   onToggle: (id: string) => void
   /** Gọi khi bấm điểm danh trong khung (để trang giữ khung mở tới khi người dùng tự thu gọn) */
   onTouch?: (id: string) => void
-  menu: (c: ClassRow) => ReactNode
+  menu?: (c: ClassRow) => ReactNode
   clashes?: Map<string, Clash>
   extra?: (c: ClassRow) => ReactNode
+  /** Chế độ chỉ xem (giáo viên): ẩn điểm danh, menu thao tác và không mở khung sửa khi bấm dòng */
+  readOnly?: boolean
 }) {
   const m = useM()
   const badges = (c: ClassRow) => {
@@ -284,18 +294,28 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
               <Th className="w-28">Giờ học</Th>
               <Th className="w-24">Phòng</Th>
               <Th className="w-36">Giáo viên</Th>
-              <Th className="w-36">Điểm danh</Th>
-              <Th className="w-12">
-                <span className="sr-only">Thao tác</span>
-              </Th>
+              {!readOnly ? <Th className="w-36">Điểm danh</Th> : null}
+              {!readOnly ? (
+                <Th className="w-12">
+                  <span className="sr-only">Thao tác</span>
+                </Th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
             {list.map((c, i) => {
-              const isOpen = open.has(c.id)
+              const isOpen = !readOnly && open.has(c.id)
               return (
                 <Fragment key={c.id}>
-                  <tr data-lop={c.id} onClick={rowClick(() => onToggle(c.id))} className={cn("scroll-mt-36 cursor-pointer transition-colors hover:bg-item-hover [&>td]:align-top", isOpen && "bg-item-hover [&>td]:border-b-0")}>
+                  <tr
+                    data-lop={c.id}
+                    onClick={readOnly ? undefined : rowClick(() => onToggle(c.id))}
+                    className={cn(
+                      "scroll-mt-36 transition-colors [&>td]:align-top",
+                      !readOnly && "cursor-pointer hover:bg-item-hover",
+                      isOpen && "bg-item-hover [&>td]:border-b-0",
+                    )}
+                  >
                     <Td className="pt-3 text-center text-xs text-muted tabular-nums">{String(i + 1).padStart(2, "0")}</Td>
                     <Td className="min-w-0">
                       <p className="text-sm font-medium text-pretty">
@@ -311,7 +331,7 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                       <Subject name={c.subject} className="font-medium" />
                       <span className="mt-0.5 block text-xs text-pretty text-muted">
                         {classLevel(m, c) ? `${classLevel(m, c)} · ` : ""}
-                        <SlotText c={c} date={date} />
+                        <SlotText c={c} date={date} readOnly={readOnly} />
                       </span>
                     </Td>
                     <Td className="whitespace-nowrap tabular-nums">
@@ -322,12 +342,16 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                     <Td>
                       <TeacherText c={c} date={date} />
                     </Td>
-                    <Td className="py-2">
-                      <AttendanceToggle c={c} date={date} open={isOpen} onToggle={() => onToggle(c.id)} />
-                    </Td>
-                    <Td align="right" className="py-2">
-                      {menu(c)}
-                    </Td>
+                    {!readOnly ? (
+                      <Td className="py-2">
+                        <AttendanceToggle c={c} date={date} open={isOpen} onToggle={() => onToggle(c.id)} />
+                      </Td>
+                    ) : null}
+                    {!readOnly ? (
+                      <Td align="right" className="py-2">
+                        {menu?.(c)}
+                      </Td>
+                    ) : null}
                   </tr>
                   {isOpen ? (
                     <tr>
@@ -348,10 +372,13 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
       {/* Màn hẹp: danh sách dòng; bấm dòng hoặc nút Điểm danh để mở khung ngay bên dưới */}
       <ul className="divide-y divide-border @4xl:hidden">
         {list.map((c) => {
-          const isOpen = open.has(c.id)
+          const isOpen = !readOnly && open.has(c.id)
           return (
             <li key={c.id} data-lop={c.id} className={cn("scroll-mt-36", isOpen && "bg-item-hover")}>
-              <div onClick={rowClick(() => onToggle(c.id))} className="flex cursor-pointer gap-3 px-4 py-3 transition-colors hover:bg-item-hover sm:px-5">
+              <div
+                onClick={readOnly ? undefined : rowClick(() => onToggle(c.id))}
+                className={cn("flex gap-3 px-4 py-3 sm:px-5", !readOnly && "cursor-pointer transition-colors hover:bg-item-hover")}
+              >
                 <span className="w-11 shrink-0 text-sm font-semibold tabular-nums">
                   {c.start_time}
                   <span className="block text-xs font-normal text-muted">{c.end_time}</span>
@@ -362,19 +389,19 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                     <p className="min-w-0 flex-1 text-sm font-medium text-pretty">
                       <StudentLinks c={c} date={date} />
                     </p>
-                    <span className="-mt-1.5 -mr-2 shrink-0">{menu(c)}</span>
+                    {!readOnly && menu ? <span className="-mt-1.5 -mr-2 shrink-0">{menu(c)}</span> : null}
                   </div>
                   {badges(c)}
                   <span className="text-xs text-pretty text-muted">
                     <Subject name={c.subject} className="text-foreground/85" />
                     {[classLevel(m, c), c.room ? `Phòng ${c.room}` : ""].filter(Boolean).map((x) => `\u00a0· ${x}`).join("")}
                     {"\u00a0· "}
-                    <SlotText c={c} date={date} />
+                    <SlotText c={c} date={date} readOnly={readOnly} />
                   </span>
                   <NoteText c={c} />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <TeacherText c={c} date={date} />
-                    <AttendanceToggle c={c} date={date} open={isOpen} onToggle={() => onToggle(c.id)} />
+                    {!readOnly ? <AttendanceToggle c={c} date={date} open={isOpen} onToggle={() => onToggle(c.id)} /> : null}
                   </div>
                 </div>
               </div>

@@ -17,6 +17,7 @@ import { classProgress } from "@/components/attendance/class-attendance"
 import { RoomView } from "@/components/schedule/room-view"
 import { Segmented } from "@/components/schedule/shared"
 import { MAX_GROUP, ROOMS, SUBJECTS, TEACHER_STATUS_LABEL } from "@/lib/constants"
+import { useAuth } from "@/lib/auth"
 import { useMutations } from "@/lib/data"
 import { classLevel, onDate, effectiveTeacherStatus, freeSlots, isGuestRow, onDay, regularClasses, studentNames, subList } from "@/lib/domain"
 import { DAYS, DAYS_SHORT, byName, matches, parseDate, shiftDate, today, vd, vdShort, weekRange, WEEK_ORDER } from "@/lib/format"
@@ -112,14 +113,15 @@ function DaysFilter({ value, onChange }: { value: Set<number>; onChange: (v: Set
 }
 
 /* ---------- Một thứ trong tuần (đóng / mở) ---------- */
-function DayCard({ weekday, date, list, clashes, open, onToggle, menu }: {
+function DayCard({ weekday, date, list, clashes, open, onToggle, menu, readOnly }: {
   weekday: number
   date: string
   list: ClassRow[]
   clashes: Map<string, Clash>
   open: boolean
   onToggle: () => void
-  menu: (c: ClassRow, date: string) => ReactNode
+  menu?: (c: ClassRow, date: string) => ReactNode
+  readOnly?: boolean
 }) {
   const m = useM()
   const free = list.reduce((a, c) => a + seatsOn(m, date, c).free, 0)
@@ -157,36 +159,52 @@ function DayCard({ weekday, date, list, clashes, open, onToggle, menu }: {
               <AlertTriangle className="size-3" aria-hidden /> {clashCount} trùng
             </Badge>
           ) : null}
-          {date <= today() ? (
-            doneCount === list.length ? (
-              <Badge tone="success">
-                <Check className="size-3" aria-hidden /> Đã điểm danh
-              </Badge>
+          {!readOnly ? (
+            date <= today() ? (
+              doneCount === list.length ? (
+                <Badge tone="success">
+                  <Check className="size-3" aria-hidden /> Đã điểm danh
+                </Badge>
+              ) : (
+                <span className="text-xs whitespace-nowrap text-muted tabular-nums">
+                  Điểm danh {doneCount}/{list.length}
+                </span>
+              )
+            ) : free ? (
+              <Badge tone="success">còn {free} chỗ</Badge>
             ) : (
-              <span className="text-xs whitespace-nowrap text-muted tabular-nums">
-                Điểm danh {doneCount}/{list.length}
-              </span>
+              <span className="text-xs text-muted">hết chỗ</span>
             )
-          ) : free ? (
-            <Badge tone="success">còn {free} chỗ</Badge>
-          ) : (
-            <span className="text-xs text-muted">hết chỗ</span>
-          )}
+          ) : null}
         </span>
       </button>
 
       {open ? (
-          <ClassRows date={date} list={list} open={att} onToggle={toggleAtt} menu={(c) => menu(c, date)} clashes={clashes} />
+        <ClassRows
+          date={date}
+          list={list}
+          open={att}
+          onToggle={toggleAtt}
+          menu={menu ? (c) => menu(c, date) : undefined}
+          clashes={clashes}
+          readOnly={readOnly}
+        />
       ) : null}
     </Card>
   )
 }
 
 /* ---------- GV dạy thay / GV nghỉ (vSubs) ---------- */
-function SubsCard({ onAdd }: { onAdd: () => void }) {
+function SubsCard({ onAdd, readOnly, teacherId }: { onAdd?: () => void; readOnly?: boolean; teacherId?: string }) {
   const m = useM()
   const mut = useMutations()
-  const list = subList(m, shiftDate(today(), -30)).reverse()
+  const raw = subList(m, shiftDate(today(), -30)).reverse()
+  const list = readOnly
+    ? teacherId
+      ? raw.filter(({ c, s }) => c.teacher_id === teacherId || s.teacher_id === teacherId)
+      : []
+    : raw
+  if (readOnly && !list.length) return null
   const cancel = (date: string, c: ClassRow) => {
     const r = m.session(date, c.id)
     void mut
@@ -198,11 +216,13 @@ function SubsCard({ onAdd }: { onAdd: () => void }) {
       <CardHeader icon={Repeat}
         className="pb-3"
         title="GV dạy thay / GV nghỉ"
-        description="30 ngày gần đây và sắp tới. Lương tính cho GV thực tế đứng lớp theo đơn giá của GV đó; GV nghỉ không có lương buổi đó."
+        description={readOnly ? "30 ngày gần đây và sắp tới." : "30 ngày gần đây và sắp tới. Lương tính cho GV thực tế đứng lớp theo đơn giá của GV đó; GV nghỉ không có lương buổi đó."}
         actions={
-          <Button onClick={onAdd}>
-            <Repeat2 /> Xếp GV dạy thay
-          </Button>
+          !readOnly && onAdd ? (
+            <Button onClick={onAdd}>
+              <Repeat2 /> Xếp GV dạy thay
+            </Button>
+          ) : null
         }
       />
       {list.length ? (
@@ -227,9 +247,11 @@ function SubsCard({ onAdd }: { onAdd: () => void }) {
                   <span className="font-medium text-[var(--warning)]">Đứng lớp: {m.teacher(s.teacher_id)?.name ?? "—"}</span>
                 )}
                 <span className="text-xs text-muted">{TEACHER_STATUS_LABEL[effectiveTeacherStatus(m, date, c.id)]}</span>
-                <Button size="sm" variant="ghost" onClick={() => cancel(date, c)}>
-                  <Undo2 /> Huỷ
-                </Button>
+                {!readOnly ? (
+                  <Button size="sm" variant="ghost" onClick={() => cancel(date, c)}>
+                    <Undo2 /> Huỷ
+                  </Button>
+                ) : null}
               </div>
             </li>
           ))}
@@ -246,6 +268,9 @@ function SubsCard({ onAdd }: { onAdd: () => void }) {
 export default function SchedulePage() {
   const m = useM()
   const mut = useMutations()
+  const { isTeacher, profile } = useAuth()
+  const readOnly = isTeacher
+  const myTeacherId = isTeacher ? (profile?.teacher_id ?? "") : ""
   const [params, setParams] = useSearchParams()
   const week = params.get("tuan") ?? today()
   const setWeek = (d: string) => setParams((p) => (p.set("tuan", d), p), { replace: true })
@@ -269,17 +294,27 @@ export default function SchedulePage() {
   const firstDay = WEEK_ORDER.find((d) => daySet.has(d))
   const dayKey = dayKeys.join(",")
   const subject = f.get("mon") || ALL
-  const teacher = f.get("gv") || ALL
+  const teacher = readOnly ? ALL : f.get("gv") || ALL
   const q = f.get("q")
-  const onlyFree = f.get("con") === "1"
+  const onlyFree = readOnly ? false : f.get("con") === "1"
   const actions = useClassActions()
   const [subOpen, setSubOpen] = useState(false)
 
   const [w1, w2] = weekRange(week)
+  // Với giáo viên: chỉ tính trên các lớp của chính mình (cố định / học bù / có buổi dạy thay).
+  const isMineOn = (c: ClassRow, date: string) =>
+    !isTeacher || (!!myTeacherId && (c.teacher_id === myTeacherId || m.session(date, c.id)?.teacher_id === myTeacherId))
+  const baseClasses = isTeacher
+    ? m.classes.filter((c) => !!myTeacherId && (c.teacher_id === myTeacherId || m.db.sessions.some((s) => s.class_id === c.id && s.teacher_id === myTeacherId)))
+    : m.classes
   const totalFree = m.classes.reduce((a, c) => a + freeSlots(c), 0)
-  const regularCount = regularClasses(m).length
-  const usedSubjects = SUBJECTS.filter((s) => m.classes.some((c) => c.subject === s))
-  const usedRooms = [...new Set([...ROOMS, ...m.classes.map((c) => c.room).filter(Boolean)])]
+  const regularCount = isTeacher
+    ? regularClasses(m).filter((c) => !!myTeacherId && c.teacher_id === myTeacherId).length
+    : regularClasses(m).length
+  const usedSubjects = SUBJECTS.filter((s) => baseClasses.some((c) => c.subject === s))
+  const usedRooms = isTeacher
+    ? [...new Set(baseClasses.map((c) => c.room).filter(Boolean))]
+    : [...new Set([...ROOMS, ...m.classes.map((c) => c.room).filter(Boolean)])]
   const days = useMemo(
     () =>
       WEEK_ORDER.filter((d) => !daySet.size || daySet.has(d)).map((d) => ({
@@ -289,6 +324,7 @@ export default function SchedulePage() {
           .filter((c) => {
             const date = shiftDate(w1, dayOrder(d))
             if (!onDay(c, date) || isGuestRow(m, c)) return false
+            if (!isMineOn(c, date)) return false
             if (subject !== ALL && c.subject !== subject) return false
             if (room !== ALL && c.room !== room) return false
             if (onlyFree && (c.is_makeup || !seatsOn(m, date, c).free)) return false
@@ -301,16 +337,17 @@ export default function SchedulePage() {
       }))
         .filter((x) => x.list.length)
         .map((x) => {
-          // Trùng GV tính trên mọi lớp của ngày (không theo bộ lọc), rồi gắn nhãn cho lớp đang hiện.
-          const all = m.classes.filter((c) => onDay(c, x.date)).map((c) => onDate(m, x.date, c))
+          // Trùng GV tính trên mọi lớp của ngày (với GV: chỉ trên các lớp của chính mình), rồi gắn nhãn cho lớp đang hiện.
+          const all = m.classes.filter((c) => onDay(c, x.date) && isMineOn(c, x.date)).map((c) => onDate(m, x.date, c))
           return { ...x, ...dayClashes(m, x.date, all) }
         }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [m, w1, dayKey, subject, room, onlyFree, teacher, q],
+    [m, w1, dayKey, subject, room, onlyFree, teacher, q, isTeacher, myTeacherId],
   )
   /* Đếm trên các lớp đang hiện, để bộ lọc không báo trùng của lớp đã bị ẩn. */
   const teacherClashed = days.reduce((a, d) => a + d.list.filter((c) => d.byClass.get(c.id)?.teacher).length, 0)
-  const filtered = f.active
+  const weekCount = days.reduce((a, d) => a + d.list.length, 0)
+  const filtered = isTeacher ? !!(q || daySet.size || subject !== ALL || room !== ALL) : f.active
   const shownFree = days.reduce((a, d) => a + d.list.reduce((x, c) => x + seatsOn(m, d.date, c).free, 0), 0)
 
   /* Mở sẵn "hôm nay" (không có thì ngày tới gần nhất, rồi ngày đầu); đang lọc thì mở mọi ngày khớp.
@@ -354,51 +391,68 @@ export default function SchedulePage() {
             { value: "phong", label: "Theo phòng" },
           ]}
         />
-        <Button variant="default" className="sm:ml-auto" onClick={() => actions.edit(null, { weekday: String(firstDay ?? 1) })}>
-          <Plus /> Thêm buổi học
-        </Button>
+        {!readOnly ? (
+          <Button variant="default" className="sm:ml-auto" onClick={() => actions.edit(null, { weekday: String(firstDay ?? 1) })}>
+            <Plus /> Thêm buổi học
+          </Button>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-2">
         <FilterBar>
           <SearchInput value={q} onChange={(v) => f.set("q", v)} placeholder="Tìm học viên, phòng…" className="sm:w-56 sm:shrink-0" />
-          <FilterSelect
-            label="Lọc theo giáo viên"
-            allLabel="Tất cả giáo viên"
-            value={teacher === ALL ? "" : teacher}
-            onChange={(v) => f.set("gv", v)}
-            className="sm:w-48"
-            options={m.teachers
-              .slice()
-              .sort(byName)
-              .map((t) => ({ value: t.id, label: t.name }))}
-          />
+          {!readOnly ? (
+            <FilterSelect
+              label="Lọc theo giáo viên"
+              allLabel="Tất cả giáo viên"
+              value={teacher === ALL ? "" : teacher}
+              onChange={(v) => f.set("gv", v)}
+              className="sm:w-48"
+              options={m.teachers
+                .slice()
+                .sort(byName)
+                .map((t) => ({ value: t.id, label: t.name }))}
+            />
+          ) : null}
           <DaysFilter value={daySet} onChange={(v) => f.set("thu", WEEK_ORDER.filter((d) => v.has(d)).join(","))} />
           <FilterSelect
             label="Lọc theo môn"
             allLabel="Tất cả môn"
             value={subject === ALL ? "" : subject}
             onChange={(v) => f.set("mon", v)}
-            options={SUBJECTS.map((s) => ({ value: s, label: s }))}
+            options={(readOnly ? usedSubjects : SUBJECTS).map((s) => ({ value: s, label: s }))}
           />
           <FilterSelect
             label="Lọc theo phòng"
             allLabel="Tất cả phòng"
             value={room === ALL ? "" : room}
             onChange={(v) => f.set("phong", v)}
-            options={usedRooms.map((r) => ({ value: r, label: r, count: m.classes.filter((c) => c.room === r).length }))}
+            options={usedRooms.map((r) => ({ value: r, label: r, count: baseClasses.filter((c) => c.room === r).length }))}
           />
-          <label className="col-span-2 flex h-10 cursor-pointer items-center gap-2 text-sm whitespace-nowrap sm:px-1">
-            <Switch checked={onlyFree} onCheckedChange={(v) => f.set("con", v)} />
-            Chỉ lớp còn chỗ
-          </label>
+          {!readOnly ? (
+            <label className="col-span-2 flex h-10 cursor-pointer items-center gap-2 text-sm whitespace-nowrap sm:px-1">
+              <Switch checked={onlyFree} onCheckedChange={(v) => f.set("con", v)} />
+              Chỉ lớp còn chỗ
+            </label>
+          ) : null}
           <ClearFilters show={filtered} onClear={f.clear} />
         </FilterBar>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="text-sm text-muted">
-            {filtered ? (
+            {readOnly ? (
+              filtered ? (
+                <>
+                  Đang lọc: <span className="font-medium text-foreground tabular-nums">{weekCount}</span> buổi dạy khớp
+                </>
+              ) : (
+                <>
+                  Lịch dạy cố định <span className="font-medium text-foreground tabular-nums">{regularCount}</span> buổi/tuần · Tuần này{" "}
+                  <span className="font-medium text-foreground tabular-nums">{weekCount}</span> buổi
+                </>
+              )
+            ) : filtered ? (
               <>
-                Đang lọc: <span className="font-medium text-foreground tabular-nums">{days.reduce((a, d) => a + d.list.length, 0)}</span> buổi khớp ·{" "}
+                Đang lọc: <span className="font-medium text-foreground tabular-nums">{weekCount}</span> buổi khớp ·{" "}
                 {shownFree ? <Badge tone="success">còn {shownFree} chỗ</Badge> : <span className="font-medium text-foreground">không còn chỗ</span>} trong các lớp này
               </>
             ) : (
@@ -427,13 +481,14 @@ export default function SchedulePage() {
         <div className="flex items-start gap-2 rounded-xl border border-[var(--warning)]/30 bg-[var(--warning-bg)] px-4 py-2.5 text-sm text-[var(--warning)]">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p className="text-pretty">
-            {teacherClashed} lớp trùng giáo viên với lớp khác cùng giờ trong tuần này. Ngày có lớp trùng có nhãn cam; mở ngày đó và bấm ⋯ để sửa.
+            {teacherClashed} lớp trùng giáo viên với lớp khác cùng giờ trong tuần này.
+            {readOnly ? "" : " Ngày có lớp trùng có nhãn cam; mở ngày đó và bấm ⋯ để sửa."}
           </p>
         </div>
       ) : null}
 
       {days.length && view === "phong" ? (
-        <RoomView days={days} room={room === ALL ? "" : room} menu={actions.menu} />
+        <RoomView days={days} room={room === ALL ? "" : room} menu={readOnly ? undefined : actions.menu} readOnly={readOnly} />
       ) : days.length ? (
         days.map((d) => (
           <DayCard
@@ -444,67 +499,81 @@ export default function SchedulePage() {
             clashes={d.byClass}
             open={isOpen(d)}
             onToggle={() => toggle(d.weekday)}
-            menu={actions.menu}
+            menu={readOnly ? undefined : actions.menu}
+            readOnly={readOnly}
           />
         ))
       ) : (
         <Card>
-          {m.classes.length ? (
+          {isTeacher && !myTeacherId ? (
             <EmptyState
               icon={CalendarX2}
-              title="Không có buổi nào khớp bộ lọc"
-              description="Thử bỏ bớt điều kiện lọc, hoặc xem tuần khác."
+              title="Tài khoản chưa được gắn với giáo viên nào. Nhờ quản trị viên gắn trong Tài khoản."
+            />
+          ) : baseClasses.length ? (
+            <EmptyState
+              icon={CalendarX2}
+              title={filtered ? "Không có buổi nào khớp bộ lọc" : "Tuần này chưa có buổi dạy nào"}
+              description={filtered ? "Thử bỏ bớt điều kiện lọc, hoặc xem tuần khác." : "Thử chuyển sang tuần khác để xem lịch dạy."}
               action={filtered ? <Button onClick={f.clear}>Xoá lọc</Button> : null}
             />
           ) : (
             <EmptyState
               icon={CalendarPlus}
-              title="Chưa có buổi học nào"
-              description="Thêm buổi học cố định theo thứ, gán học viên và giáo viên."
+              title={readOnly ? "Chưa có lịch dạy nào" : "Chưa có buổi học nào"}
+              description={readOnly ? "Bạn chưa được phân công buổi dạy nào ở chi nhánh này." : "Thêm buổi học cố định theo thứ, gán học viên và giáo viên."}
               action={
-                <Button variant="default" onClick={() => actions.edit(null, { weekday: String(firstDay ?? 1) })}>
-                  <Plus /> Thêm buổi học
-                </Button>
+                readOnly ? null : (
+                  <Button variant="default" onClick={() => actions.edit(null, { weekday: String(firstDay ?? 1) })}>
+                    <Plus /> Thêm buổi học
+                  </Button>
+                )
               }
             />
           )}
         </Card>
       )}
 
-      <p className="text-sm text-pretty text-muted">
-        Dạy thay hoặc cho lớp nghỉ một ngày: bấm ⋯ ở dòng lớp, chọn Đổi GV. Chỉ áp dụng cho đúng ngày đó của tuần đang xem; lịch cố định các tuần khác không đổi.
-      </p>
+      {!readOnly ? (
+        <p className="text-sm text-pretty text-muted">
+          Dạy thay hoặc cho lớp nghỉ một ngày: bấm ⋯ ở dòng lớp, chọn Đổi GV. Chỉ áp dụng cho đúng ngày đó của tuần đang xem; lịch cố định các tuần khác không đổi.
+        </p>
+      ) : null}
 
-      <SubsCard onAdd={() => setSubOpen(true)} />
+      <SubsCard onAdd={readOnly ? undefined : () => setSubOpen(true)} readOnly={readOnly} teacherId={myTeacherId || undefined} />
 
-      {actions.dialogs}
-      <FormDialog
-        open={subOpen}
-        onOpenChange={setSubOpen}
-        title="Xếp GV dạy thay / GV nghỉ"
-        description="Chọn lớp và đúng ngày lớp học. Để trống GV dạy thay nghĩa là lớp nghỉ ngày đó."
-        fields={[
-          {
-            key: "class_id",
-            label: "Lớp",
-            type: "search",
-            required: true,
-            options: m.classes
-              .slice()
-              .sort(sortClasses)
-              .map((c) => ({
-                value: c.id,
-                label: `${c.is_makeup && c.makeup_date ? `Bù ${vdShort(c.makeup_date)}` : DAYS[c.weekday]} ${c.start_time} · ${c.subject} · ${studentNames(m, c) || "(chưa có HV)"}`,
-                hint: m.teacher(c.teacher_id)?.name,
-              })),
-          },
-          { key: "date", label: "Ngày nghỉ / dạy thay", type: "date", required: true, hint: "Phải đúng thứ của lớp." },
-          { key: "teacher_id", label: "GV dạy thay", type: "select", allowEmpty: "— Không có GV (lớp nghỉ) —", options: m.teachers.slice().sort(byName).map((t) => ({ value: t.id, label: t.name })) },
-        ]}
-        initial={{ class_id: "", date: today(), teacher_id: "" }}
-        onSubmit={saveSub}
-        submitLabel="Lưu thay đổi"
-      />
+      {!readOnly ? (
+        <>
+          {actions.dialogs}
+          <FormDialog
+            open={subOpen}
+            onOpenChange={setSubOpen}
+            title="Xếp GV dạy thay / GV nghỉ"
+            description="Chọn lớp và đúng ngày lớp học. Để trống GV dạy thay nghĩa là lớp nghỉ ngày đó."
+            fields={[
+              {
+                key: "class_id",
+                label: "Lớp",
+                type: "search",
+                required: true,
+                options: m.classes
+                  .slice()
+                  .sort(sortClasses)
+                  .map((c) => ({
+                    value: c.id,
+                    label: `${c.is_makeup && c.makeup_date ? `Bù ${vdShort(c.makeup_date)}` : DAYS[c.weekday]} ${c.start_time} · ${c.subject} · ${studentNames(m, c) || "(chưa có HV)"}`,
+                    hint: m.teacher(c.teacher_id)?.name,
+                  })),
+              },
+              { key: "date", label: "Ngày nghỉ / dạy thay", type: "date", required: true, hint: "Phải đúng thứ của lớp." },
+              { key: "teacher_id", label: "GV dạy thay", type: "select", allowEmpty: "— Không có GV (lớp nghỉ) —", options: m.teachers.slice().sort(byName).map((t) => ({ value: t.id, label: t.name })) },
+            ]}
+            initial={{ class_id: "", date: today(), teacher_id: "" }}
+            onSubmit={saveSub}
+            submitLabel="Lưu thay đổi"
+          />
+        </>
+      ) : null}
     </div>
   )
 }

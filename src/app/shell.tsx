@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react"
 import { motion, useReducedMotion } from "motion/react"
 import { PersonAvatar } from "@/components/person-avatar"
-import { NavLink, Outlet, useLocation } from "react-router"
+import { NavLink, Navigate, Outlet, useLocation } from "react-router"
 import { ChevronsUpDown, AlertTriangle, Building2, KeyRound, LogOut, Menu, RefreshCw, Search } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBranch } from "@/lib/branch"
@@ -18,9 +18,10 @@ import { QuickSearch, QuickSearchButton } from "@/components/quick-search"
 import { StudentPanelProvider } from "@/components/student-panel"
 import { errorText, supabase } from "@/lib/supabase"
 import { displayName, useAuth } from "@/lib/auth"
+import { ROLE_LABEL } from "@/lib/labels"
 import { useModelState } from "@/lib/model-context"
 import { cn } from "@/lib/utils"
-import { ALL_ITEMS, MOBILE_TABS, NAV, titleOf } from "./nav"
+import { ALL_ITEMS, MOBILE_TABS, NAV, TEACHER_MOBILE_TABS, titleOf } from "./nav"
 
 function useBadges() {
   const { model } = useModelState()
@@ -30,13 +31,13 @@ function useBadges() {
 }
 
 function SidebarNav({ onNavigate, onSearch }: { onNavigate?: () => void; onSearch?: () => void }) {
-  const { isAdmin } = useAuth()
+  const { canSee } = useAuth()
   const badges = useBadges()
   return (
     <nav className="flex flex-col px-3 py-3" aria-label="Điều hướng chính">
       {onSearch ? <QuickSearchButton onOpen={onSearch} className="mb-3" /> : null}
       {NAV.map((g, gi) => {
-        const items = g.items.filter((i) => !i.adminOnly || isAdmin)
+        const items = g.items.filter((i) => canSee(i.to))
         if (!items.length) return null
         return (
           <div key={gi} className="mt-4 first:mt-0">
@@ -120,7 +121,7 @@ function AccountBox() {
               <span className="block truncate text-sm font-medium" title={name}>
                 {name}
               </span>
-              <span className="block text-xs text-muted">{profile?.role === "admin" ? "Quản trị viên" : "Nhân viên"}</span>
+              <span className="block text-xs text-muted">{profile ? ROLE_LABEL[profile.role] : ""}</span>
             </span>
             <ChevronsUpDown className="size-4 shrink-0 text-muted" aria-hidden />
           </button>
@@ -205,14 +206,25 @@ function LoadingBody() {
 export function Shell() {
   const { pathname } = useLocation()
   const { model, isLoading, error } = useModelState()
-  const { isAdmin } = useAuth()
+  const { isTeacher, canSee } = useAuth()
   const [moreOpen, setMoreOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const { branches, branch } = useBranch()
   const reduceMotion = useReducedMotion()
   const title = titleOf(pathname)
   const item = ALL_ITEMS.find((i) => i.to === pathname)
-  const forbidden = item?.adminOnly && !isAdmin
+  const forbidden = !canSee(pathname)
+  const forbiddenTitle =
+    item?.roles?.length === 1 && item.roles[0] === "admin"
+      ? "Chỉ quản trị viên xem được trang này"
+      : item?.roles?.includes("manager")
+        ? "Chỉ quản lý và quản trị viên xem được trang này"
+        : item?.roles?.includes("branch_admin")
+          ? "Chỉ quản trị viên xem được trang này"
+          : "Bạn không có quyền xem trang này"
+  const mobileTabs = (isTeacher ? TEACHER_MOBILE_TABS : MOBILE_TABS).filter((to) => canSee(to))
+
+  if (isTeacher && forbidden) return <Navigate to="/lich-hoc" replace />
 
   return (
     <StudentPanelProvider>
@@ -240,7 +252,7 @@ export function Shell() {
 
         <main className="min-w-0 flex-1 px-4 py-4 pb-24 sm:px-6 sm:py-6 lg:pb-8">
           {forbidden ? (
-            <EmptyState icon={AlertTriangle} title="Chỉ quản trị viên xem được trang này" />
+            <EmptyState icon={AlertTriangle} title={forbiddenTitle} />
           ) : error && !model ? (
             <EmptyState
               icon={AlertTriangle}
@@ -270,8 +282,12 @@ export function Shell() {
       </div>
 
       {/* Thanh dưới trên điện thoại */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t border-border-strong bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Điều hướng nhanh">
-        {MOBILE_TABS.map((to) => {
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 grid h-16 border-t border-border-strong bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+        style={{ gridTemplateColumns: `repeat(${mobileTabs.length + 1}, minmax(0, 1fr))` }}
+        aria-label="Điều hướng nhanh"
+      >
+        {mobileTabs.map((to) => {
           const it = ALL_ITEMS.find((i) => i.to === to)!
           return (
             <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => cn("flex flex-col items-center justify-center gap-1 text-[12px] leading-tight tracking-tight", isActive ? "font-medium text-primary" : "text-muted")}>
@@ -280,7 +296,7 @@ export function Shell() {
             </NavLink>
           )
         })}
-        <button type="button" onClick={() => setMoreOpen(true)} className={cn("flex cursor-pointer flex-col items-center justify-center gap-1 text-[12px] leading-tight tracking-tight", !MOBILE_TABS.includes(pathname) ? "font-medium text-primary" : "text-muted")}>
+        <button type="button" onClick={() => setMoreOpen(true)} className={cn("flex cursor-pointer flex-col items-center justify-center gap-1 text-[12px] leading-tight tracking-tight", !mobileTabs.includes(pathname) ? "font-medium text-primary" : "text-muted")}>
           <Menu className="size-5" aria-hidden />
           <span>Thêm</span>
         </button>

@@ -5,6 +5,7 @@ import { History, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge, Card, DateRangePicker, EmptyState, SearchInput } from "@/components/common"
+import { useAuth } from "@/lib/auth"
 import { useBranch } from "@/lib/branch"
 import { matches, shiftDate, today, vd } from "@/lib/format"
 import { FIELD_LABEL, HIDDEN_FIELDS, TABLE_LABEL, fieldValue, rowLabel } from "@/lib/labels"
@@ -34,6 +35,7 @@ function changes(e: AuditEntry) {
 
 export default function HistoryPage() {
   const m = useM()
+  const { isSuperAdmin } = useAuth()
   const { branchId } = useBranch()
   const [table, setTable] = useState("all")
   const [actor, setActor] = useState("all")
@@ -41,17 +43,17 @@ export default function HistoryPage() {
   const [to, setTo] = useState(today())
   const [search, setSearch] = useState("")
   const q = useInfiniteQuery({
-    queryKey: ["audit", branchId, table, actor, from, to],
+    queryKey: ["audit", branchId, isSuperAdmin, table, actor, from, to],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       let req = supabase
         .from("audit_log")
         .select("*")
-        .or(`branch_id.eq.${branchId},branch_id.is.null`)
         .gte("at", `${from}T00:00:00+07:00`)
         .lte("at", `${to}T23:59:59+07:00`)
         .order("at", { ascending: false })
         .range(pageParam, pageParam + PAGE - 1)
+      req = isSuperAdmin ? req.or(`branch_id.eq.${branchId},branch_id.is.null`) : req.eq("branch_id", branchId)
       if (table !== "all") req = req.eq("table_name", table)
       if (actor !== "all") req = req.eq("actor_name", actor)
       const { data, error } = await req

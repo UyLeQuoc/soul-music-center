@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardHeader } from "@/components/common"
 import { ConfirmDialog, FieldControl, type Field } from "@/components/form-dialog"
 import { IntegrationsCard, saveIntegrations } from "@/components/marketing/integrations-card"
+import { useAuth } from "@/lib/auth"
 import { useMutations } from "@/lib/data"
 import { live, peopleOptions, qrUrl } from "@/lib/domain"
 import { clean, today } from "@/lib/format"
@@ -29,6 +30,7 @@ function Section({ title, description, children, icon }: { title: string; descri
 export default function SettingsPage() {
   const m = useM()
   const mut = useMutations()
+  const { isSuperAdmin } = useAuth()
   const [v, setV] = useState<Settings>(m.settings)
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(v) !== JSON.stringify(m.settings)
@@ -61,8 +63,8 @@ export default function SettingsPage() {
         const rows = d[k] as unknown as Record<string, unknown>[]
         if (rows.length) await mut.bulkUpsert(table, rows, keys[table])
       }
-      // Khoá lấy lượt xem dùng chung mọi chi nhánh: chỉ ghi khi file có.
-      if (d.integrations?.youtube_api_key || d.integrations?.stats_url) await saveIntegrations(d.integrations)
+      // Khoá lấy lượt xem dùng chung mọi chi nhánh (chỉ quản trị viên tối cao): chỉ ghi khi file có.
+      if (isSuperAdmin && (d.integrations?.youtube_api_key || d.integrations?.stats_url)) await saveIntegrations(d.integrations)
       toast.success("Đã khôi phục dữ liệu từ file")
     } catch (e) {
       toast.error(errorText(e))
@@ -145,7 +147,7 @@ export default function SettingsPage() {
         </Button>
       </div>
 
-      <IntegrationsCard />
+      {isSuperAdmin ? <IntegrationsCard /> : null}
 
       <Card>
         <CardHeader icon={DatabaseBackup}

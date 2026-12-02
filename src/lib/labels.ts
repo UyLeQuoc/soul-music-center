@@ -1,6 +1,15 @@
 /* Tên tiếng Việt cho bảng, trường và cách gọi tên một dòng — dùng ở Thùng rác và Lịch sử thay đổi. */
 import type { Model } from "./domain"
 import { DAYS, money, vd } from "./format"
+import type { Role } from "./types"
+
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: "Quản trị viên",
+  branch_admin: "Quản trị chi nhánh",
+  manager: "Quản lý",
+  staff: "Nhân viên",
+  teacher: "Giáo viên",
+}
 
 export const TABLE_LABEL: Record<string, string> = {
   students: "Học viên",

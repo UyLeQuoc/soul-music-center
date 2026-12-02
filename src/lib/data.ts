@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react"
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { useAuth } from "./auth"
 import { useBranch } from "./branch"
 import { buildModel, type Model } from "./domain"
 import { errorText, supabase } from "./supabase"
@@ -68,28 +69,38 @@ async function fetchAll(table: string, branch: string): Promise<Row[]> {
   }
 }
 
+/** Bảng giáo viên cần nạp (qua load_branch để ẩn cột nhạy cảm). */
+const TEACHER_TABLES = new Set<string>(["settings", "teachers", "students", "classes", "attendance_sessions", "attendance_marks", "schedules"])
+/** Bảng giáo viên nhận realtime trực tiếp (không có cột nhạy cảm cần rút gọn). */
+const TEACHER_LIVE = new Set<string>(["classes", "attendance_marks", "schedules"])
+
 /* Lần nạp đầu của một chi nhánh: một lần gọi RPC load_branch thay cho ~19 truy vấn.
-   Kết quả chia cho từng bảng; các lần nạp lại sau (lỗi, kết nối lại) quay về fetchAll từng bảng. */
+   Kết quả chia cho từng bảng; với giáo viên luôn đi qua load_branch để giữ nguyên rút gọn cột. */
 const boot = new Map<string, Promise<Record<string, Row[]>>>()
-function bootstrap(branch: string) {
-  let p = boot.get(branch)
+function bootstrap(scope: string, branch: string) {
+  let p = boot.get(scope)
   if (!p) {
     p = (async () => {
       const { data, error } = await supabase.rpc("load_branch", { p_branch: branch })
       if (error) throw error
       return data as Record<string, Row[]>
     })()
-    boot.set(branch, p)
-    // Hết hạn sau khi dùng: lần nạp lại kế tiếp đi đường từng bảng, luôn mới.
-    p.finally(() => setTimeout(() => boot.delete(branch), 5000))
+    boot.set(scope, p)
+    // Hết hạn sau khi dùng: lần nạp lại kế tiếp luôn mới.
+    p.finally(() => setTimeout(() => boot.delete(scope), 5000))
   }
   return p
 }
-async function loadTable(table: string, branch: string): Promise<Row[]> {
-  if (boot.has(branch) || !loaded.has(branch)) {
-    loaded.add(branch)
+async function loadTable(table: string, branch: string, scope: string, isTeacher: boolean): Promise<Row[]> {
+  if (isTeacher) {
+    if (!TEACHER_TABLES.has(table)) return []
+    const all = await bootstrap(scope, branch)
+    return all?.[table] ?? []
+  }
+  if (boot.has(scope) || !loaded.has(scope)) {
+    loaded.add(scope)
     try {
-      const all = await bootstrap(branch)
+      const all = await bootstrap(scope, branch)
       if (all && table in all) return all[table] ?? []
     } catch {
       /* rơi về nạp từng bảng */
@@ -119,12 +130,14 @@ function removeFromCache(qc: QueryClient, table: string, keys: string[], branch:
 export function useModel(): { model: Model | null; isLoading: boolean; error: unknown } {
   const qc = useQueryClient()
   const { branchId: branch } = useBranch()
+  const { profile, isTeacher } = useAuth()
+  const scope = `${profile?.id ?? ""}:${branch}`
   const results = useQueries({
     queries: KEYS.map((k) => ({
       queryKey: qk(TABLES[k], branch),
-      queryFn: () => loadTable(TABLES[k], branch),
+      queryFn: () => loadTable(TABLES[k], branch, scope, isTeacher),
       staleTime: 60_000,
-      enabled: !!branch,
+      enabled: !!branch && !!profile,
     })),
   })
   const isLoading = results.some((r) => r.isLoading)
@@ -132,9 +145,10 @@ export function useModel(): { model: Model | null; isLoading: boolean; error: un
   const datas = results.map((r) => r.data)
 
   useEffect(() => {
-    if (!branch) return
+    if (!branch || !profile) return
     const ch = supabase.channel(`db-${branch}`)
-    for (const k of KEYS) {
+    const subKeys = isTeacher ? KEYS.filter((k) => TEACHER_LIVE.has(TABLES[k])) : KEYS
+    for (const k of subKeys) {
       const table = TABLES[k]
       const filter = GLOBAL.has(table) ? undefined : `branch_id=eq.${branch}`
       ch.on("postgres_changes", { event: "INSERT", schema: "public", table, filter }, (p) => upsertInCache(qc, table, [p.new as Row], branch))
@@ -142,14 +156,26 @@ export function useModel(): { model: Model | null; isLoading: boolean; error: un
       // DELETE không lọc được theo cột: nhận hết, khoá không có trong cache chi nhánh này thì bỏ qua.
       ch.on("postgres_changes", { event: "DELETE", schema: "public", table }, (p) => removeFromCache(qc, table, [rowKey(table, p.old as Row)], branch))
     }
+    if (isTeacher) {
+      // Đổi giờ / đổi GV trên buổi học: nạp lại qua load_branch để giữ lọc & rút gọn cột (kể cả lớp mới được phân công dạy thay).
+      ch.on("postgres_changes", { event: "*", schema: "public", table: "attendance_sessions", filter: `branch_id=eq.${branch}` }, () => {
+        boot.delete(scope)
+        for (const t of ["classes", "students", "teachers", "attendance_sessions", "attendance_marks"]) {
+          qc.invalidateQueries({ queryKey: qk(t, branch) })
+        }
+      })
+    }
     ch.subscribe((status) => {
       // Kết nối lại sau khi rớt mạng: nạp lại để không lỡ thay đổi trong lúc mất kết nối.
-      if (status === "SUBSCRIBED") for (const k of KEYS) qc.invalidateQueries({ queryKey: qk(TABLES[k], branch) })
+      if (status === "SUBSCRIBED") {
+        const refreshKeys = isTeacher ? KEYS.filter((k) => TEACHER_TABLES.has(TABLES[k])) : KEYS
+        for (const k of refreshKeys) qc.invalidateQueries({ queryKey: qk(TABLES[k], branch) })
+      }
     })
     return () => {
       supabase.removeChannel(ch)
     }
-  }, [qc, branch])
+  }, [qc, branch, profile, scope, isTeacher])
 
   const model = useMemo(() => {
     if (datas.some((d) => !d)) return null

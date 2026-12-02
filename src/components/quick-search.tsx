@@ -34,7 +34,7 @@ export function QuickSearchButton({ onOpen, className }: { onOpen: () => void; c
 
 export function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const { model } = useModelState()
-  const { isAdmin } = useAuth()
+  const { isTeacher, canSee } = useAuth()
   const navigate = useNavigate()
   const panel = useStudentPanel()
   const [q, setQ] = useState("")
@@ -61,73 +61,84 @@ export function QuickSearch({ open, onOpenChange }: { open: boolean; onOpenChang
     onOpenChange(false)
     navigate(to)
   }
-  const students = model.students.slice().sort(byName)
-  const teachers = model.teachers.slice().sort(byName)
-  const leads = live(model.db.leads).filter((l) => !l.converted)
+  const students = canSee("/hoc-vien") ? model.students.slice().sort(byName) : []
+  const teachers = !isTeacher ? model.teachers.slice().sort(byName) : []
+  const leads = canSee("/tiem-nang") ? live(model.db.leads).filter((l) => !l.converted) : []
+  const quickActions = [
+    { to: "/diem-danh", value: "diem danh hom nay", icon: ClipboardCheck, label: "Điểm danh hôm nay" },
+    { to: "/hoc-phi?tao=1", value: "tao phieu hoc phi", icon: Receipt, label: "Tạo phiếu học phí" },
+    { to: "/hoc-vien?them=1", value: "dang ky hoc vien them hoc vien", icon: Users, label: "Đăng ký học viên" },
+    { to: "/tiem-nang?them=1", value: "them tiem nang", icon: UserPlus, label: "Thêm khách tiềm năng" },
+  ].filter((a) => canSee(a.to))
   const short = !searchKey(q)
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} title="Tìm nhanh" description="Tìm học viên, giáo viên, khách tiềm năng hoặc trang" className="sm:max-w-xl">
+    <CommandDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Tìm nhanh"
+      description={isTeacher ? "Đi nhanh tới Lịch học hoặc Lịch rảnh" : "Tìm học viên, giáo viên, khách tiềm năng hoặc trang"}
+      className="sm:max-w-xl"
+    >
       <Command filter={(value, search) => (searchKey(value).includes(searchKey(search)) ? 1 : 0)}>
       <CommandInput placeholder="Gõ tên, không cần dấu…" value={q} onValueChange={setQ} />
       <CommandList className="max-h-[min(60dvh,420px)]">
         <CommandEmpty>Không tìm thấy</CommandEmpty>
-        {short ? (
+        {short && quickActions.length ? (
           <CommandGroup heading="Việc hay làm">
-            <CommandItem value="diem danh hom nay" onSelect={() => go("/diem-danh")}>
-              <ClipboardCheck /> Điểm danh hôm nay
-            </CommandItem>
-            <CommandItem value="tao phieu hoc phi" onSelect={() => go("/hoc-phi?tao=1")}>
-              <Receipt /> Tạo phiếu học phí
-            </CommandItem>
-            <CommandItem value="dang ky hoc vien them hoc vien" onSelect={() => go("/hoc-vien?them=1")}>
-              <Users /> Đăng ký học viên
-            </CommandItem>
-            <CommandItem value="them tiem nang" onSelect={() => go("/tiem-nang?them=1")}>
-              <UserPlus /> Thêm khách tiềm năng
-            </CommandItem>
+            {quickActions.map((a) => (
+              <CommandItem key={a.to} value={a.value} onSelect={() => go(a.to)}>
+                <a.icon /> {a.label}
+              </CommandItem>
+            ))}
           </CommandGroup>
         ) : null}
-        <CommandGroup heading="Học viên">
-          {(short ? students.slice(0, 6) : students).map((s) => (
-            <CommandItem
-              key={s.id}
-              value={`hv ${searchKey(s.name)} ${searchKey(s.parent)} ${s.code} ${s.phone}`}
-              onSelect={() => {
-                onOpenChange(false)
-                panel.open(s.id)
-              }}
-            >
-              <PersonAvatar name={s.name} seed={s.id} size={22} ring={false} />
-              <span className="min-w-0 flex-1 truncate">{s.name}</span>
-              <span className="shrink-0 text-xs text-muted">
-                {s.subject} · còn {model.remaining.get(s.id) ?? 0}
-              </span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
+        {canSee("/hoc-vien") ? (
+          <CommandGroup heading="Học viên">
+            {(short ? students.slice(0, 6) : students).map((s) => (
+              <CommandItem
+                key={s.id}
+                value={`hv ${searchKey(s.name)} ${searchKey(s.parent)} ${s.code} ${s.phone}`}
+                onSelect={() => {
+                  onOpenChange(false)
+                  panel.open(s.id)
+                }}
+              >
+                <PersonAvatar name={s.name} seed={s.id} size={22} ring={false} />
+                <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                <span className="shrink-0 text-xs text-muted">
+                  {s.subject} · còn {model.remaining.get(s.id) ?? 0}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
         {!short ? (
           <>
-            <CommandGroup heading="Giáo viên">
-              {teachers.map((t) => (
-                <CommandItem key={t.id} value={`gv ${searchKey(t.name)} ${t.phone}`} onSelect={() => go(`/giao-vien?q=${encodeURIComponent(t.name)}`)}>
-                  <PersonAvatar name={t.name} seed={t.id} size={22} ring={false} /> {t.name}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-            <CommandGroup heading="Khách tiềm năng">
-              {leads.map((l) => (
-                <CommandItem key={l.id} value={`tn ${searchKey(l.name)} ${searchKey(l.parent)} ${l.phone}`} onSelect={() => go(`/tiem-nang?q=${encodeURIComponent(l.name)}`)}>
-                  <PersonAvatar name={l.name} seed={l.id} size={22} ring={false} />
-                  <span className="min-w-0 flex-1 truncate">{l.name}</span>
-                  <span className="shrink-0 text-xs text-muted">{l.status}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
+            {!isTeacher ? (
+              <CommandGroup heading="Giáo viên">
+                {teachers.map((t) => (
+                  <CommandItem key={t.id} value={`gv ${searchKey(t.name)} ${t.phone}`} onSelect={() => go(`/giao-vien?q=${encodeURIComponent(t.name)}`)}>
+                    <PersonAvatar name={t.name} seed={t.id} size={22} ring={false} /> {t.name}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : null}
+            {canSee("/tiem-nang") ? (
+              <CommandGroup heading="Khách tiềm năng">
+                {leads.map((l) => (
+                  <CommandItem key={l.id} value={`tn ${searchKey(l.name)} ${searchKey(l.parent)} ${l.phone}`} onSelect={() => go(`/tiem-nang?q=${encodeURIComponent(l.name)}`)}>
+                    <PersonAvatar name={l.name} seed={l.id} size={22} ring={false} />
+                    <span className="min-w-0 flex-1 truncate">{l.name}</span>
+                    <span className="shrink-0 text-xs text-muted">{l.status}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : null}
           </>
         ) : null}
         <CommandGroup heading="Trang">
-          {ALL_ITEMS.filter((i) => !i.adminOnly || isAdmin).map((i) => (
+          {ALL_ITEMS.filter((i) => canSee(i.to)).map((i) => (
             <CommandItem key={i.to} value={`trang ${searchKey(i.label)}`} onSelect={() => go(i.to)}>
               <i.icon /> {i.label}
             </CommandItem>
