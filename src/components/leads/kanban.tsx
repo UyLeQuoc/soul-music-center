@@ -7,14 +7,18 @@ import { UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge, Subject } from "@/components/common"
 import { PlatformBadge } from "@/components/platform-icon"
-import { phoneFmt, vd } from "@/lib/format"
+import { phoneFmt, today, vd, vdShort } from "@/lib/format"
 import type { Lead } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { byUrgency, followUp } from "./follow-up"
 import { LeadQuickActions, firstPhone, lastNote, type LeadActions } from "./contact"
 import { PersonAvatar } from "@/components/person-avatar"
+import { TRIAL_BADGE } from "./trial"
+import { nextTrial } from "@/lib/trials"
 
 export function FollowUpBadge({ l, withDate }: { l: Lead; withDate?: boolean }) {
+  const t = nextTrial(l, today())
+  if (t) return <Badge className={TRIAL_BADGE}>Học thử {t.date === today() ? "hôm nay" : vdShort(t.date)} {t.start}</Badge>
   const f = followUp(l)
   if (f) return <Badge tone={f.tone}>{f.label}</Badge>
   if (withDate && l.follow_up_date) return <span className="text-xs text-muted tabular-nums">Hẹn {vd(l.follow_up_date)}</span>

@@ -1,7 +1,7 @@
 /* Hồ sơ một khách tiềm năng: ô trượt phải mở khi bấm dòng / thẻ. Sửa ngay tại chỗ trạng thái, người tư vấn,
    nguồn, ngày hẹn, ghi chú (cùng lệnh ghi như trước); Gọi / Zalo; chốt xong thì Chuyển thành học viên. */
 import { useEffect, useState, type ReactNode } from "react"
-import { CalendarClock, Pencil, Phone, Trash2, UserCheck, UserPlus } from "lucide-react"
+import { CalendarClock, Pencil, Phone, Sparkles, Trash2, UserCheck, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -19,6 +19,8 @@ import { useM } from "@/lib/model-context"
 import type { Lead } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { FollowUpBadge } from "./kanban"
+import { TrialHistory } from "./trial"
+import { trialsOf } from "@/lib/trials"
 import { firstPhone, telHref, zaloHref, type LeadActions } from "./contact"
 
 const NONE = "__none"
@@ -125,9 +127,19 @@ export function LeadSheet({ id, onOpenChange, onStatus, actions }: {
                   <span className="min-w-0 flex-1">Đã thành học viên{student.code ? ` · mã ${student.code}` : ""}. Xem hồ sơ</span>
                 </button>
               ) : !l.converted ? (
-                <Button variant={l.status === "Thành công" ? "default" : "outline"} onClick={() => actions.onConvert(l)}>
-                  <UserPlus /> Chuyển thành học viên
-                </Button>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Button variant="outline" onClick={() => actions.onTrial?.(l)}>
+                    <Sparkles /> Xếp học thử
+                  </Button>
+                  <Button variant={l.status === "Thành công" ? "default" : "outline"} onClick={() => actions.onConvert(l)}>
+                    <UserPlus /> Chuyển thành học viên
+                  </Button>
+                </div>
+              ) : null}
+              {trialsOf(l).length ? (
+                <Row label="Học thử miễn phí">
+                  <TrialHistory lead={l} />
+                </Row>
               ) : null}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

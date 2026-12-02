@@ -16,6 +16,7 @@ import {
   type Model,
 } from "./domain"
 import { DAYS, byName, today } from "./format"
+import { checkOf } from "./staff-ops"
 
 type Cell = string | number
 type Sheet = [string, Cell[][]]
@@ -99,13 +100,14 @@ export function buildSheets(m: Model, isAdmin: boolean): Sheet[] {
     isAdmin ? ["Chấm công GV", cc] : null,
     [
       "Chấm công NV",
-      h(["Ngày", "Nhân viên", "Chức vụ", "Ca", "Vào", "Ra", "Số giờ", "Ghi chú"]).concat(
+      h(["Ngày", "Nhân viên", "Chức vụ", "Ca", "Vào", "Ra", "Số giờ", "Check in", "Check out", "Phút trễ", "Phút về sớm", "Phút ở thêm", "Ghi chú"]).concat(
         live(m.db.staffShifts)
           .slice()
           .sort((a, b) => a.shift_date.localeCompare(b.shift_date))
           .map((x) => {
             const s = staffById.get(x.staff_id)
-            return [x.shift_date, s?.name ?? "", s?.role ?? "", x.shift, x.start_time, x.end_time, r2(staffShiftHours(x.start_time, x.end_time)), x.note]
+            const c = checkOf(x)
+            return [x.shift_date, s?.name ?? "", s?.role ?? "", x.shift, x.start_time, x.end_time, r2(staffShiftHours(x.start_time, x.end_time)), c?.in ?? "", c?.out ?? "", c?.late ?? "", c?.early_min ?? "", c?.over ?? "", x.note]
           }),
       ),
     ],

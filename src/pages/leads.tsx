@@ -11,6 +11,7 @@ import { FormDialog, type Values } from "@/components/form-dialog"
 import { Pagination } from "@/components/reports/data-table"
 import { LeadQuickActions, firstPhone, lastNote } from "@/components/leads/contact"
 import { FollowUpBadge, LeadBoard } from "@/components/leads/kanban"
+import { TrialDialog } from "@/components/leads/trial"
 import { LeadSheet } from "@/components/leads/lead-sheet"
 import { PlatformBadge, PlatformIcon } from "@/components/platform-icon"
 import { byUrgency, followUp } from "@/components/leads/follow-up"
@@ -128,10 +129,12 @@ export default function LeadsPage() {
 
   /* Chuyển thành học viên = mở luồng Đăng ký học viên (hồ sơ → xếp lớp → phiếu), điền sẵn từ khách. */
   const toStudent = (l: Lead) => setEnrollLead(l)
+  const [trialLead, setTrialLead] = useState<Lead | null>(null)
 
   const actions = {
     onEdit: (l: Lead) => setEdit(l),
     onConvert: (l: Lead) => toStudent(l),
+    onTrial: (l: Lead) => setTrialLead(l),
     onTrash: (l: Lead) => {
       setOpenId(null)
       void mut.trash("leads", l.id, "học viên tiềm năng")
@@ -415,6 +418,7 @@ export default function LeadsPage() {
           if (!editing) setPage(1)
         }}
       />
+      {trialLead ? <TrialDialog lead={trialLead} open onOpenChange={(o) => !o && setTrialLead(null)} /> : null}
       <EnrollWizard open={!!enrollLead} onOpenChange={(o) => !o && setEnrollLead(null)} lead={enrollLead} />
       <LeadSheet id={openId} onOpenChange={(o) => !o && setOpenId(null)} onStatus={setStatus} actions={actions} />
     </div>

@@ -4,10 +4,11 @@
    Lớp trùng GV cùng giờ có nhãn cảnh báo ngay trên dòng và trên đầu ngày (không báo trùng phòng: một phòng dạy được nhiều lớp). */
 import { useMemo, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
-import { AlertTriangle, CalendarPlus, CalendarX2, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus, Repeat, Repeat2, Undo2 } from "lucide-react"
+import { AlertTriangle, CalendarPlus, CalendarX2, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Plus, Repeat, Repeat2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Badge, Card, CardHeader, DateNav, EmptyState, SearchInput, Subject, dayTitle } from "@/components/common"
 import { ALL, ClearFilters, FilterBar, FilterSelect, useUrlFilters } from "@/components/filter-bar"
 import { FormDialog, type Values } from "@/components/form-dialog"
@@ -17,14 +18,97 @@ import { RoomView } from "@/components/schedule/room-view"
 import { Segmented } from "@/components/schedule/shared"
 import { MAX_GROUP, ROOMS, SUBJECTS, TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
-import { classLevel, effectiveTeacherStatus, freeSlots, isFull, isGuestRow, onDay, regularClasses, studentNames, subList } from "@/lib/domain"
-import { DAYS, byName, matches, parseDate, shiftDate, today, vd, vdShort, weekRange, WEEK_ORDER } from "@/lib/format"
+import { classLevel, onDate, effectiveTeacherStatus, freeSlots, isFull, isGuestRow, onDay, regularClasses, studentNames, subList } from "@/lib/domain"
+import { DAYS, DAYS_SHORT, byName, matches, parseDate, shiftDate, today, vd, vdShort, weekRange, WEEK_ORDER } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const dayOrder = (d: number) => (d + 6) % 7
 const sortClasses = (a: ClassRow, b: ClassRow) => dayOrder(a.weekday) - dayOrder(b.weekday) || a.start_time.localeCompare(b.start_time)
+
+/* ---------- Lọc nhiều thứ: T2-4-6, T3-5-7 hoặc tự chọn ---------- */
+const DAY_PRESETS: { label: string; days: number[] }[] = [
+  { label: "T2 · T4 · T6", days: [1, 3, 5] },
+  { label: "T3 · T5 · T7", days: [2, 4, 6] },
+  { label: "Cuối tuần", days: [6, 0] },
+]
+function DaysFilter({ value, onChange }: { value: Set<number>; onChange: (v: Set<number>) => void }) {
+  const on = value.size > 0
+  const label = !on ? "Tất cả các thứ" : WEEK_ORDER.filter((d) => value.has(d)).map((d) => DAYS_SHORT[d]).join(", ")
+  const toggle = (d: number) => {
+    const n = new Set(value)
+    if (n.has(d)) n.delete(d)
+    else n.add(d)
+    onChange(n)
+  }
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Lọc theo thứ"
+          className={cn(
+            "flex h-10 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-strong bg-surface px-3 text-sm sm:w-40",
+            on && "border-primary/40 text-primary",
+          )}
+        >
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-4 shrink-0 opacity-60" aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex w-72 flex-col gap-3 p-3">
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-muted">Chọn nhanh</p>
+          <div className="flex flex-wrap gap-1.5">
+            {DAY_PRESETS.map((p) => {
+              const active = p.days.length === value.size && p.days.every((d) => value.has(d))
+              return (
+                <button
+                  key={p.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChange(new Set(p.days))}
+                  className={cn(
+                    "h-8 cursor-pointer rounded-lg border px-2.5 text-sm transition-colors",
+                    active ? "border-primary/40 bg-primary-light font-medium text-primary" : "border-border-strong hover:bg-button-hover",
+                  )}
+                >
+                  {p.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-muted">Hoặc chọn từng thứ</p>
+          <div className="grid grid-cols-7 gap-1">
+            {WEEK_ORDER.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={value.has(d)}
+                aria-label={DAYS[d]}
+                onClick={() => toggle(d)}
+                className={cn(
+                  "h-9 cursor-pointer rounded-lg border text-sm transition-colors",
+                  value.has(d) ? "border-primary bg-primary font-medium text-primary-foreground" : "border-border-strong hover:bg-button-hover",
+                )}
+              >
+                {DAYS_SHORT[d]}
+              </button>
+            ))}
+          </div>
+        </div>
+        {on ? (
+          <Button size="sm" variant="ghost" className="self-start" onClick={() => onChange(new Set())}>
+            Bỏ lọc thứ
+          </Button>
+        ) : null}
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 /* ---------- Một thứ trong tuần (đóng / mở) ---------- */
 function DayCard({ weekday, date, list, clashes, open, onToggle, menu }: {
@@ -178,7 +262,11 @@ export default function SchedulePage() {
       },
       { replace: true },
     )
-  const day = f.get("thu") || ALL
+  /* Lọc nhiều thứ một lúc: ?thu=1,3,5 (T2-4-6). */
+  const dayKeys = f.get("thu").split(",").filter((x) => /^[0-6]$/.test(x))
+  const daySet = new Set(dayKeys.map(Number))
+  const firstDay = WEEK_ORDER.find((d) => daySet.has(d))
+  const dayKey = dayKeys.join(",")
   const subject = f.get("mon") || ALL
   const teacher = f.get("gv") || ALL
   const q = f.get("q")
@@ -193,7 +281,7 @@ export default function SchedulePage() {
   const usedRooms = [...new Set([...ROOMS, ...m.classes.map((c) => c.room).filter(Boolean)])]
   const days = useMemo(
     () =>
-      WEEK_ORDER.filter((d) => day === ALL || String(d) === day).map((d) => ({
+      WEEK_ORDER.filter((d) => !daySet.size || daySet.has(d)).map((d) => ({
         weekday: d,
         date: shiftDate(w1, dayOrder(d)),
         list: m.classes
@@ -207,15 +295,17 @@ export default function SchedulePage() {
             if (teacher !== ALL && c.teacher_id !== teacher && dayTeacher(m, date, c) !== teacher) return false
             return matches(q, studentNames(m, c), c.subject, c.room, classLevel(m, c), c.note)
           })
+          .map((c) => onDate(m, shiftDate(w1, dayOrder(d)), c))
           .sort((a, b) => a.start_time.localeCompare(b.start_time) || a.subject.localeCompare(b.subject)),
       }))
         .filter((x) => x.list.length)
         .map((x) => {
           // Trùng GV tính trên mọi lớp của ngày (không theo bộ lọc), rồi gắn nhãn cho lớp đang hiện.
-          const all = m.classes.filter((c) => onDay(c, x.date))
+          const all = m.classes.filter((c) => onDay(c, x.date)).map((c) => onDate(m, x.date, c))
           return { ...x, ...dayClashes(m, x.date, all) }
         }),
-    [m, w1, day, subject, room, onlyFree, teacher, q],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [m, w1, dayKey, subject, room, onlyFree, teacher, q],
   )
   /* Đếm trên các lớp đang hiện, để bộ lọc không báo trùng của lớp đã bị ẩn. */
   const teacherClashed = days.reduce((a, d) => a + d.list.filter((c) => d.byClass.get(c.id)?.teacher).length, 0)
@@ -263,7 +353,7 @@ export default function SchedulePage() {
             { value: "phong", label: "Theo phòng" },
           ]}
         />
-        <Button variant="default" className="sm:ml-auto" onClick={() => actions.edit(null, { weekday: day === ALL ? "1" : day })}>
+        <Button variant="default" className="sm:ml-auto" onClick={() => actions.edit(null, { weekday: String(firstDay ?? 1) })}>
           <Plus /> Thêm buổi học
         </Button>
       </div>
@@ -282,13 +372,7 @@ export default function SchedulePage() {
               .sort(byName)
               .map((t) => ({ value: t.id, label: t.name }))}
           />
-          <FilterSelect
-            label="Lọc theo thứ"
-            allLabel="Tất cả các thứ"
-            value={day === ALL ? "" : day}
-            onChange={(v) => f.set("thu", v)}
-            options={WEEK_ORDER.map((d) => ({ value: String(d), label: DAYS[d] }))}
-          />
+          <DaysFilter value={daySet} onChange={(v) => f.set("thu", WEEK_ORDER.filter((d) => v.has(d)).join(","))} />
           <FilterSelect
             label="Lọc theo môn"
             allLabel="Tất cả môn"
@@ -377,7 +461,7 @@ export default function SchedulePage() {
               title="Chưa có buổi học nào"
               description="Thêm buổi học cố định theo thứ, gán học viên và giáo viên."
               action={
-                <Button variant="default" onClick={() => actions.edit(null, { weekday: day === ALL ? "1" : day })}>
+                <Button variant="default" onClick={() => actions.edit(null, { weekday: String(firstDay ?? 1) })}>
                   <Plus /> Thêm buổi học
                 </Button>
               }

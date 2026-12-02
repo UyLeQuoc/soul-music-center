@@ -1,6 +1,6 @@
 /* Liên hệ nhanh một khách: Gọi (tel:) và Zalo (zalo.me/<số>), cùng menu ⋯ (Sửa, Chuyển thành học viên, Xoá).
    Trên máy có chuột, các nút chỉ hiện khi rê / focus vào dòng (thẻ) để danh sách gọn; màn cảm ứng luôn hiện. */
-import { MoreHorizontal, Pencil, Phone, Trash2, UserPlus } from "lucide-react"
+import { MoreHorizontal, Pencil, Phone, Sparkles, Trash2, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { PlatformIcon } from "@/components/platform-icon"
@@ -21,6 +21,8 @@ const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 export interface LeadActions {
   onEdit: (l: Lead) => void
   onConvert: (l: Lead) => void
+  /** Xếp học thử miễn phí */
+  onTrial?: (l: Lead) => void
   onTrash: (l: Lead) => void
 }
 
@@ -53,6 +55,11 @@ export function LeadQuickActions({ l, a, className }: { l: Lead; a: LeadActions;
           <DropdownMenuItem onSelect={() => a.onEdit(l)}>
             <Pencil /> Sửa thông tin
           </DropdownMenuItem>
+          {!l.converted && a.onTrial ? (
+            <DropdownMenuItem onSelect={() => a.onTrial?.(l)}>
+              <Sparkles /> Xếp học thử
+            </DropdownMenuItem>
+          ) : null}
           {!l.converted ? (
             <DropdownMenuItem onSelect={() => a.onConvert(l)}>
               <UserPlus /> Chuyển thành học viên

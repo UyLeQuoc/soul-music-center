@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils"
 import { FollowUpBadge } from "@/components/leads/kanban"
 import { InvoiceStatus, RemainingText, isOverdue } from "@/components/status-badges"
 import { PersonAvatar } from "@/components/person-avatar"
+import { ShiftsToday, StaffCard } from "@/components/staff/staff-card"
 
 const CLOSED = new Set(["Thành công", "Không thành công"])
 const PREVIEW = 4
@@ -608,7 +609,8 @@ export default function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      {isAdmin ? <OwnerPulse /> : null}
+      {isAdmin ? <OwnerPulse /> : <StaffCard />}
+      {isAdmin ? <ShiftsToday /> : null}
       <TodoCard />
       {!isAdmin ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

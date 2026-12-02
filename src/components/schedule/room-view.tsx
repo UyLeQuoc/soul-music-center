@@ -10,6 +10,7 @@ import { AttendancePanel, type Clash } from "@/components/schedule/class-rows"
 import { ROOMS, subjectDot } from "@/lib/constants"
 import { guestRows } from "@/lib/domain"
 import { DAYS, DAYS_SHORT, timeToMin, vdShort } from "@/lib/format"
+import { trialsIn } from "@/lib/trials"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -137,6 +138,7 @@ export function RoomView({ days, room, menu }: { days: RoomDay[]; room: string; 
                     const names = [
                       ...c.student_ids.map((id) => m.student(id)?.name),
                       ...guestRows(m, date, c.id).flatMap((x) => x.student_ids.map((id) => (m.student(id) ? `${m.student(id)!.name} (bù)` : undefined))),
+                      ...trialsIn(m, date, c.id).map((x) => `${x.lead.name} (thử)`),
                     ]
                       .filter(Boolean)
                       .join(", ")

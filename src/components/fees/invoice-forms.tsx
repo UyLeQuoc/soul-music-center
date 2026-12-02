@@ -10,15 +10,18 @@ import { displayName, useAuth } from "@/lib/auth"
 import { PAY_METHODS } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
 import { calcAmount, live, peopleOptions } from "@/lib/domain"
+import { onDutyName } from "@/lib/staff-ops"
 import { byName, money, today } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { Invoice, Student } from "@/lib/types"
 
-/** Người đang dùng app, rơi về người lập phiếu mặc định trong Cài đặt, rồi "Quản lý". */
+/** Người lập phiếu: máy lễ tân dùng chung một tài khoản nhân viên, nên lấy người đang trong ca (đang check in,
+    hoặc có lịch làm lúc này); quản trị viên thì là chính họ. Rơi về tên tài khoản, người lập mặc định, "Quản lý". */
 export function useCurrentMaker() {
-  const { profile } = useAuth()
+  const { profile, isAdmin } = useAuth()
   const m = useM()
-  return displayName(profile) || m.settings.default_maker || "Quản lý"
+  const duty = isAdmin ? "" : onDutyName(m)
+  return duty || displayName(profile) || m.settings.default_maker || "Quản lý"
 }
 
 /** Phiếu "Gia hạn" theo gói của học viên (như nút "Tạo phiếu báo" của app cũ): đúng số buổi, học phí gói, người lập = người đang dùng. */

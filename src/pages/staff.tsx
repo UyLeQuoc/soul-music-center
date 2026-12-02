@@ -17,10 +17,21 @@ import { useM } from "@/lib/model-context"
 import type { Staff, StaffShift } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PersonAvatar } from "@/components/person-avatar"
+import { ScheduleBoard } from "@/components/staff/schedule-board"
+import { KpiPanel, TasksPanel } from "@/components/staff/tasks-kpi"
+import { checkText } from "@/components/staff/staff-card"
+import { checkOf, isOpenShift } from "@/lib/staff-ops"
 
-type View = "ngay" | "thang" | "ds"
+type View = "lich" | "ngay" | "thang" | "viec" | "ds"
 const roleRank = (r: string) => STAFF_ROLES.indexOf(r) // Quản lý trước Lễ tân
 const sortStaff = (a: Staff, b: Staff) => roleRank(a.role) - roleRank(b.role) || a.name.localeCompare(b.name, "vi")
+
+/** Sửa tay một ca đang check in (quên check out): giờ ra nhập tay thành giờ check out. */
+const closeMeta = (r: StaffShift | null | undefined, end: string) => {
+  const ci = r ? checkOf(r) : null
+  if (!r || !ci || ci.out || end === r.start_time) return r?.meta ?? {}
+  return { ...r.meta, ci: { ...ci, out: end, by_hand: true } }
+}
 
 /* ---------- Theo ngày ---------- */
 function DayView() {
@@ -60,7 +71,7 @@ function DayView() {
         start_time: String(v.start_time),
         end_time: String(v.end_time),
         note: String(v.note ?? ""),
-        meta: r?.meta ?? {},
+        meta: closeMeta(r, String(v.end_time)),
       },
       r ? "Đã lưu ca làm" : "Đã thêm ca làm",
     )
@@ -109,8 +120,9 @@ function DayView() {
                     <Th>Nhân viên</Th>
                     <Th>Chức vụ</Th>
                     <Th>Ca</Th>
-                    <Th>Giờ làm</Th>
+                    <Th>Giờ tính lương</Th>
                     <Th align="right">Số giờ</Th>
+                    <Th>Check in / out</Th>
                     <Th>Ghi chú</Th>
                     <Th className="w-12">
                       <span className="sr-only">Thao tác</span>
@@ -134,6 +146,13 @@ function DayView() {
                           {x.start_time}–{x.end_time}
                         </Td>
                         <Td align="right">{hoursFmt(shiftHours(x.start_time, x.end_time))}</Td>
+                        <Td className="text-xs">
+                          {checkOf(x) ? (
+                            <span className={cn("tabular-nums", isOpenShift(x) ? "text-[var(--success)]" : "text-muted")}>{isOpenShift(x) ? `Đang làm · ${checkText(x)}` : checkText(x)}</span>
+                          ) : (
+                            <span className="text-muted">Nhập tay</span>
+                          )}
+                        </Td>
                         <Td className="max-w-64 truncate text-muted">{x.note || "—"}</Td>
                         <Td align="right">
                           <RowActions label={`ca ${x.shift}`} onEdit={() => setEditing({ row: x, shift: x.shift })} onDelete={() => void mut.trash("staff_shifts", x.id, "ca làm")} />
@@ -155,6 +174,7 @@ function DayView() {
                       <p className="truncate text-xs text-muted tabular-nums">
                         {s?.role} · Ca {x.shift.toLowerCase()} {x.start_time}–{x.end_time} · {hoursFmt(shiftHours(x.start_time, x.end_time))} giờ
                       </p>
+                      {checkOf(x) ? <p className="mt-0.5 truncate text-xs text-muted tabular-nums">{checkText(x)}</p> : null}
                       {x.note ? <p className="mt-0.5 truncate text-xs text-muted">{x.note}</p> : null}
                     </div>
                     <RowActions label={`ca ${x.shift}`} onEdit={() => setEditing({ row: x, shift: x.shift })} onDelete={() => void mut.trash("staff_shifts", x.id, "ca làm")} />
@@ -164,7 +184,7 @@ function DayView() {
             </ul>
           </>
         ) : (
-          <EmptyState icon={CalendarClock} title="Chưa có ca làm nào trong ngày" description="Thêm ca sáng, chiều hoặc tối. Một người có thể làm nhiều ca, nhiều người có thể trùng giờ." />
+          <EmptyState icon={CalendarClock} title="Chưa có ca làm nào trong ngày" description="Nhân viên bấm Check in / Check out ở thẻ nhân viên (Tổng quan), giờ tự hiện ở đây. Quên chấm thì thêm ca sáng, chiều, tối bằng tay." />
         )}
       </Card>
       {list.length ? (
@@ -481,7 +501,7 @@ function ListView() {
 
 export default function StaffPage() {
   const [params, setParams] = useSearchParams()
-  const view = (params.get("xem") as View) || "ngay"
+  const view = (params.get("xem") as View) || "lich"
   const setView = (v: View) => setParams((p) => (p.set("xem", v), p), { replace: true })
   return (
     <div className="flex flex-col gap-4">
@@ -490,12 +510,27 @@ export default function StaffPage() {
         value={view}
         onChange={setView}
         options={[
-          { value: "ngay", label: "Theo ngày" },
-          { value: "thang", label: "Theo tháng" },
-          { value: "ds", label: <><span className="sm:hidden">Danh sách</span><span className="hidden sm:inline">Danh sách nhân viên</span></> },
+          { value: "lich", label: "Lịch làm" },
+          { value: "ngay", label: "Chấm công" },
+          { value: "thang", label: <><span className="sm:hidden">Tháng</span><span className="hidden sm:inline">Theo tháng</span></> },
+          { value: "viec", label: "Việc & KPI" },
+          { value: "ds", label: <><span className="sm:hidden">DS</span><span className="hidden sm:inline">Danh sách</span></> },
         ]}
       />
-      {view === "thang" ? <MonthView /> : view === "ds" ? <ListView /> : <DayView />}
+      {view === "lich" ? (
+        <ScheduleBoard type="staff" />
+      ) : view === "thang" ? (
+        <MonthView />
+      ) : view === "viec" ? (
+        <div className="flex flex-col gap-4">
+          <KpiPanel />
+          <TasksPanel />
+        </div>
+      ) : view === "ds" ? (
+        <ListView />
+      ) : (
+        <DayView />
+      )}
     </div>
   )
 }

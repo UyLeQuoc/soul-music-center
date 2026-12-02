@@ -1,8 +1,10 @@
 /* Tạo tài khoản (dùng để tạo admin đầu tiên; sau đó admin tạo tài khoản trong app).
-   Chạy: node --env-file=.env.local scripts/create-user.ts <email> <mật-khẩu> "<Họ tên>" [admin|staff] */
+   Chạy: node --env-file=.env.local scripts/create-user.ts <email> <mật-khẩu> "<Họ tên>" [admin|staff] [chi-nhánh,chi-nhánh…]
+   Nhân viên cần ít nhất một chi nhánh (mặc định cn1). */
 import { createClient } from "@supabase/supabase-js"
 
-const [email, password, fullName = "", role = "admin"] = process.argv.slice(2)
+const [email, password, fullName = "", role = "admin", branches = "cn1"] = process.argv.slice(2)
+const branchIds = branches.split(",").map((x) => x.trim()).filter(Boolean)
 if (!email || !password) throw new Error('Cách dùng: create-user.ts <email> <mật-khẩu> "<Họ tên>" [admin|staff]')
 const url = process.env.SUPABASE_URL
 const key = process.env.SUPABASE_SECRET_KEY
@@ -18,6 +20,6 @@ const { data, error } = await db.auth.admin.createUser({
 })
 if (error) throw error
 // app_metadata có thể được ghi sau trigger tạo profile: đặt vai trò trực tiếp cho chắc.
-const { error: pe } = await db.from("profiles").update({ role, full_name: fullName }).eq("id", data.user.id)
+const { error: pe } = await db.from("profiles").update({ role, full_name: fullName, branch_ids: branchIds }).eq("id", data.user.id)
 if (pe) throw pe
 console.log(`Đã tạo ${role}: ${data.user.email} (${data.user.id})`)

@@ -12,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { Label } from "@/components/ui/label"
 import { Badge, TimeInput } from "@/components/common"
 import { StudentLink, TrialTag } from "@/components/student-panel"
+import { TrialRows } from "@/components/leads/trial"
+import { trialsIn } from "@/lib/trials"
 import { AddGuestButton, MakeupAction, joinsOf } from "@/components/attendance/makeup-action"
 import { PersonAvatar } from "@/components/person-avatar"
 import { MARK_LABEL, TEACHER_STATUS_LABEL } from "@/lib/constants"
@@ -385,9 +387,10 @@ export function ClassAttendance({ c, date, onTouch, onCollapse, className }: {
             )
           })}
         </ul>
-      ) : (
+      ) : trialsIn(m, date, c.id).length ? null : (
         <p className="px-4 py-3 text-sm text-muted sm:px-5">Lớp chưa có học viên. Thêm học viên ở Lịch học (⋯ → Sửa buổi học).</p>
       )}
+      <TrialRows c={c} date={date} />
 
       {/* Lớp 1 học viên: nút Có mặt đã là "cả lớp", chỉ hiện chân khi đã điểm danh (để thu gọn). Lớp nhóm luôn có chân (nút Học bù). */}
       {group || people.length > 1 || (done > 0 && onCollapse) ? (

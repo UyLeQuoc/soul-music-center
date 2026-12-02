@@ -12,6 +12,7 @@ import { DAYS, DAYS_SHORT, byName, parseDate, shiftDate, today, vdShort, WEEK_OR
 import { cn } from "@/lib/utils"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
+import { instrumentOf, rankTeachers } from "@/lib/staff-ops"
 
 /** Học viên chọn được cho lớp: đang học (bảo lưu / nghỉ thì ẩn), nhưng vẫn giữ người đã có trong lớp đang sửa. */
 const studentOptions = (m: Model, current?: ClassRow): Option[] =>
@@ -79,6 +80,79 @@ function StudentSlot({ i, v, set, id, options, current }: { i: number; v: Values
   )
 }
 
+/** Ô giáo viên của form lớp: gợi ý GV rảnh đúng giờ, dạy đúng môn (đề xuất của Hoan 02/12). */
+function TeacherPick({ v, set, id, current }: { v: Values; set: (k: string, x: unknown) => void; id: string; current?: ClassRow }) {
+  const m = useM()
+  const makeup = v.kind === "makeup"
+  const date = makeup && v.makeup_date ? String(v.makeup_date) : undefined
+  const wd = date ? parseDate(date).getDay() : Number(v.weekday ?? 1)
+  const start = String(v.start_time || "")
+  const end = String(v.end_time || "")
+  const ready = /^\d{2}:\d{2}$/.test(start) && /^\d{2}:\d{2}$/.test(end)
+  const fits = ready ? rankTeachers(m, { subject: String(v.subject ?? ""), weekday: wd, date, start, end, exclude: current?.id }) : []
+  const fitOf = new Map(fits.map((f) => [f.t.id, f]))
+  const list = ready ? fits.map((f) => f.t) : m.teachers.slice().sort(byName)
+  const hint = (tid: string) => {
+    const f = fitOf.get(tid)
+    if (!f) return ""
+    if (f.clash) return `trùng lớp ${f.clash.start_time} ${f.clash.subject}`
+    const parts = [f.free ? `rảnh ${f.window}` : f.noSchedule ? "chưa báo lịch rảnh" : "không rảnh giờ này"]
+    if (f.teaches) parts.push(`dạy ${instrumentOf(String(v.subject ?? ""))}`)
+    return parts.join(" · ")
+  }
+  const best = fits.filter((f) => f.free && !f.clash).slice(0, 3)
+  const cur = String(v.teacher_id ?? "")
+  return (
+    <div className="flex flex-col gap-2">
+      <Select value={cur || "__empty"} onValueChange={(x) => set("teacher_id", x === "__empty" ? "" : x)}>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue placeholder="— Chọn —" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__empty">— Chọn —</SelectItem>
+          {list.map((t) => {
+            const f = fitOf.get(t.id)
+            return (
+              <SelectItem key={t.id} value={t.id}>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span>{t.name}</span>
+                  {hint(t.id) ? (
+                    <span className={cn("truncate text-xs", f?.clash ? "text-[var(--error-strong)]" : f?.free ? "text-[var(--success)]" : "text-muted")}>{hint(t.id)}</span>
+                  ) : null}
+                </span>
+              </SelectItem>
+            )
+          })}
+        </SelectContent>
+      </Select>
+      {best.length ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted">Gợi ý:</span>
+          {best.map((f) => (
+            <button
+              key={f.t.id}
+              type="button"
+              onClick={() => set("teacher_id", f.t.id)}
+              aria-pressed={cur === f.t.id}
+              className={cn(
+                "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs transition-colors",
+                cur === f.t.id ? "border-[var(--success)]/40 bg-[var(--success-bg)] font-medium text-[var(--success)]" : "border-border-strong hover:bg-button-hover",
+              )}
+            >
+              {f.t.name} · rảnh {f.window}
+              {f.teaches ? "" : " · chưa dạy môn này"}
+            </button>
+          ))}
+        </div>
+      ) : ready && fitOf.get(cur)?.clash ? (
+        <p className="text-xs text-[var(--error-strong)]">GV này đã có lớp {fitOf.get(cur)!.clash!.start_time} cùng ngày.</p>
+      ) : ready ? (
+        <p className="text-xs text-muted">Chưa có GV nào báo rảnh trọn giờ này. Nhập lịch rảnh ở Giáo viên → Lịch rảnh.</p>
+      ) : null}
+    </div>
+  )
+}
+
 function classFields(m: Model, current?: ClassRow) {
   const rooms = ROOMS.map((r) => ({ value: r, label: r }))
   if (current?.room && !ROOMS.includes(current.room)) rooms.push({ value: current.room, label: current.room })
@@ -91,7 +165,6 @@ function classFields(m: Model, current?: ClassRow) {
       half: true,
       render: ({ v, set, id }: { v: Values; set: (k: string, x: unknown) => void; id: string }) => <StudentSlot i={i} v={v} set={set} id={id} options={sOpts} current={current} />,
     })),
-    { key: "teacher_id", label: "Giáo viên", type: "select" as const, allowEmpty: "— Chọn —", options: m.teachers.slice().sort(byName).map((t) => ({ value: t.id, label: t.name })) },
     {
       key: "kind",
       label: "Loại buổi học",
@@ -106,6 +179,12 @@ function classFields(m: Model, current?: ClassRow) {
     { key: "makeup_date", label: "Ngày học bù", type: "date" as const, required: true, hidden: (v: Values) => v.kind !== "makeup" },
     { key: "start_time", label: "Từ", type: "time" as const, required: true, half: true },
     { key: "end_time", label: "Đến", type: "time" as const, required: true, half: true },
+    {
+      key: "teacher_id",
+      label: "Giáo viên",
+      hint: "Xếp theo lịch rảnh GV đã báo và môn dạy: GV rảnh trọn giờ, dạy đúng môn, không trùng lớp đứng đầu. Chọn xong nhớ xác nhận lại với GV.",
+      render: ({ v, set, id }: { v: Values; set: (k: string, x: unknown) => void; id: string }) => <TeacherPick v={v} set={set} id={id} current={current} />,
+    },
     { key: "room", label: "Phòng", type: "select" as const, half: true, options: rooms },
     { key: "is_full", label: "Slot", type: "select" as const, options: [{ value: "0", label: "Còn nhận học viên" }, { value: "1", label: "Full slot — không nhận thêm" }], hidden: (v: Values) => v.kind === "makeup", advanced: true },
     { key: "note", label: "Ghi chú", advanced: true },

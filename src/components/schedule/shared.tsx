@@ -72,5 +72,6 @@ export function shiftHours(from: string, to: string) {
 /** Nhãn "Học bù dd/mm" cho lịch học bù (chỉ hiện đúng ngày bù, học xong tự rời khỏi lịch). */
 export function MakeupBadge({ c }: { c: ClassRow }) {
   if (!c.is_makeup) return null
+  if ((c.meta as { trial_lead?: string } | undefined)?.trial_lead) return <Badge className="bg-[#e3ebfa] text-[#23407a]">Học thử{c.makeup_date ? ` ${vdShort(c.makeup_date)}` : ""}</Badge>
   return <Badge tone="warning">Học bù{c.makeup_date ? ` ${vdShort(c.makeup_date)}` : ""}</Badge>
 }

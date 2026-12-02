@@ -30,6 +30,9 @@ export const TABLES = {
   commissions: "commissions",
   payeeAccounts: "payee_accounts",
   marketingEvents: "marketing_events",
+  schedules: "schedules",
+  tasks: "tasks",
+  kpis: "kpis",
 } as const
 /** Bảng dùng chung mọi chi nhánh (không lọc theo branch_id). */
 const GLOBAL = new Set<string>(["profiles"])

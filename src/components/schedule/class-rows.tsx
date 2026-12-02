@@ -3,7 +3,7 @@
    useClassActions: menu ⋯ của dòng (đổi GV ngày đó, ghi chú, sửa, xoá) kèm các hộp thoại của nó. */
 import { Fragment, useState, type MouseEvent, type ReactNode } from "react"
 import { toast } from "sonner"
-import { AlertTriangle, Check, ChevronDown, ClipboardCheck, MoreHorizontal, Pencil, Repeat2, StickyNote, Trash2 } from "lucide-react"
+import { AlertTriangle, Check, ChevronDown, ClipboardCheck, Clock, MoreHorizontal, Pencil, Repeat2, StickyNote, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Badge, Subject, Td, Th } from "@/components/common"
@@ -13,8 +13,9 @@ import { MakeupBadge } from "@/components/schedule/shared"
 import { ClassAttendance, classProgress } from "@/components/attendance/class-attendance"
 import { useNow } from "@/components/overview/use-now"
 import { AvatarStack, StudentLink, TrialTag } from "@/components/student-panel"
+import { trialsIn } from "@/lib/trials"
 import { useMutations } from "@/lib/data"
-import { capacity, classLevel, freeSlots, guestRows, sessionTeacherId, studentNames, type Model } from "@/lib/domain"
+import { capacity, classLevel, freeSlots, guestRows, movedFrom, sessionTeacherId, studentNames, type Model } from "@/lib/domain"
 import { DAYS, byName, parseDate, timeToMin, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow } from "@/lib/types"
@@ -149,7 +150,7 @@ export const rowClick = (toggle: () => void) => (e: MouseEvent) => {
 }
 
 /** Một nút ⋯ cho mỗi buổi: đổi GV đúng ngày đó, ghi chú, sửa, xoá. */
-export function ClassMenu({ c, date, onEdit, onTeacher, onNote }: { c: ClassRow; date: string; onEdit: () => void; onTeacher: () => void; onNote: () => void }) {
+export function ClassMenu({ c, date, onEdit, onTeacher, onNote, onTime }: { c: ClassRow; date: string; onEdit: () => void; onTeacher: () => void; onNote: () => void; onTime: () => void }) {
   const mut = useMutations()
   return (
     <DropdownMenu>
@@ -161,6 +162,9 @@ export function ClassMenu({ c, date, onEdit, onTeacher, onNote }: { c: ClassRow;
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuItem onSelect={onTeacher}>
           <Repeat2 /> Đổi GV ngày {vdShort(date)}…
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onTime}>
+          <Clock /> Đổi giờ ngày {vdShort(date)}…
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onNote}>
           <StickyNote /> {c.note ? "Sửa ghi chú…" : "Ghi chú…"}
@@ -183,7 +187,8 @@ export function StudentLinks({ c, sep = " - ", date }: { c: ClassRow; sep?: stri
   const m = useM()
   const ids = c.student_ids.filter((id) => m.student(id))
   const guests = date && !c.is_makeup ? [...new Set(guestRows(m, date, c.id).flatMap((x) => x.student_ids))].filter((id) => m.student(id)) : []
-  if (!ids.length && !guests.length) return <span className="font-normal text-muted">Chưa có học viên</span>
+  const trials = date || c.makeup_date ? trialsIn(m, date ?? c.makeup_date ?? "", c.id) : []
+  if (!ids.length && !guests.length && !trials.length) return <span className="font-normal text-muted">Chưa có học viên</span>
   return (
     <>
       {ids.map((id, i) => (
@@ -198,6 +203,13 @@ export function StudentLinks({ c, sep = " - ", date }: { c: ClassRow; sep?: stri
           {ids.length || i ? sep : null}
           <StudentLink id={id} className="inline" />
           <span className="ml-1 inline-flex rounded-md bg-gold/20 px-1 align-middle text-[11px] font-medium text-[#6b4e0f]">bù</span>
+        </Fragment>
+      ))}
+      {trials.map(({ lead }, i) => (
+        <Fragment key={`t-${lead.id}`}>
+          {ids.length || guests.length || i ? sep : null}
+          <span>{lead.name}</span>
+          <span className="ml-1 inline-flex rounded-md bg-[#e3ebfa] px-1 align-middle text-[11px] font-medium text-[#23407a]">thử</span>
         </Fragment>
       ))}
     </>
@@ -240,9 +252,15 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
   const m = useM()
   const badges = (c: ClassRow) => {
     const x = extra?.(c)
-    return x || c.is_makeup || clashes?.get(c.id)?.teacher ? (
+    const moved = movedFrom(m, c)
+    return x || moved || c.is_makeup || clashes?.get(c.id)?.teacher ? (
       <span className="mt-1 flex flex-wrap items-start gap-1">
         {x}
+        {moved ? (
+          <Badge tone="primary" className="font-normal">
+            Đổi giờ · lịch {moved.start_time}
+          </Badge>
+        ) : null}
         <MakeupBadge c={c} />
         <ClashBadges clash={clashes?.get(c.id)} />
       </span>
@@ -376,6 +394,21 @@ export function useClassActions() {
   const [prefill, setPrefill] = useState<Values | undefined>(undefined)
   const [teacherFor, setTeacherFor] = useState<{ c: ClassRow; date: string } | null>(null)
   const [noteFor, setNoteFor] = useState<ClassRow | null>(null)
+  const [timeFor, setTimeFor] = useState<{ c: ClassRow; date: string } | null>(null)
+  /** Đổi giờ học đúng một ngày (lịch cố định các tuần khác giữ nguyên). Trùng giờ cố định = bỏ đổi giờ. */
+  const saveDayTime = async (v: Values): Promise<string | void> => {
+    if (!timeFor) return
+    const { date } = timeFor
+    const c = m.cls(timeFor.c.id) ?? timeFor.c
+    const start = String(v.start_time)
+    const end = String(v.end_time)
+    if ((timeToMin(end) ?? 0) <= (timeToMin(start) ?? 0)) return "Giờ kết thúc phải sau giờ bắt đầu"
+    const r = m.session(date, c.id)
+    const { time: _old, ...rest } = (r?.meta ?? {}) as Record<string, unknown>
+    const back = start === c.start_time && end === c.end_time
+    await mut.setSession(date, c.id, c.teacher_id, r, { meta: back ? rest : { ...rest, time: { start, end } } })
+    toast.success(back ? `Lớp về giờ cố định ${c.start_time}` : `Đã đổi giờ ngày ${vdShort(date)}: ${start}–${end}`)
+  }
 
   /** Đổi GV cho đúng một ngày (như ô GV cũ): "__off" = lớp nghỉ, "__none" = chưa có GV. */
   const saveDayTeacher = async (v: Values): Promise<string | void> => {
@@ -395,11 +428,15 @@ export function useClassActions() {
   }
   const tf = teacherFor ? dayTeacherInfo(m, teacherFor.date, teacherFor.c) : null
 
-  const menu = (c: ClassRow, date: string) => <ClassMenu c={c} date={date} onEdit={() => setEditing(c)} onTeacher={() => setTeacherFor({ c, date })} onNote={() => setNoteFor(c)} />
+  // Sửa lịch cố định / ghi chú luôn dùng dòng gốc (dòng trong danh sách có thể mang giờ đã đổi riêng ngày đó).
+  const base = (c: ClassRow) => m.cls(c.id) ?? c
+  const menu = (c: ClassRow, date: string) => (
+    <ClassMenu c={c} date={date} onEdit={() => setEditing(base(c))} onTeacher={() => setTeacherFor({ c, date })} onNote={() => setNoteFor(base(c))} onTime={() => setTimeFor({ c, date })} />
+  )
   /** Mở form thêm (c = null) hoặc sửa buổi học */
   const edit = (c: ClassRow | null, pre?: Values) => {
     setPrefill(pre)
-    setEditing(c)
+    setEditing(c ? base(c) : c)
   }
 
   const dialogs = (
@@ -434,6 +471,41 @@ export function useClassActions() {
         initial={{ teacher: tf ? (tf.off ? "__off" : tf.cur || "__none") : "" }}
         onSubmit={saveDayTeacher}
         submitLabel="Lưu"
+      />
+      <FormDialog
+        open={!!timeFor}
+        onOpenChange={(o) => !o && setTimeFor(null)}
+        title={timeFor ? `Đổi giờ ngày ${vdShort(timeFor.date)}` : "Đổi giờ"}
+        description={
+          timeFor
+            ? `${timeFor.c.subject} · ${studentNames(m, timeFor.c) || "chưa có HV"}. Lịch cố định ${base(timeFor.c).start_time}–${base(timeFor.c).end_time}; chỉ đổi đúng ngày ${DAYS[parseDate(timeFor.date).getDay()].toLowerCase()} ${vdShort(timeFor.date)}, các tuần khác giữ nguyên.`
+            : undefined
+        }
+        fields={[
+          { key: "start_time", label: "Từ", type: "time", required: true, half: true },
+          { key: "end_time", label: "Đến", type: "time", required: true, half: true },
+          {
+            key: "_back",
+            label: "",
+            hidden: () => !timeFor || !movedFrom(m, timeFor.c),
+            render: ({ set }) => (
+              <button
+                type="button"
+                className="self-start text-sm font-medium text-primary hover:underline"
+                onClick={() => {
+                  const o = base(timeFor!.c)
+                  set("start_time", o.start_time)
+                  set("end_time", o.end_time)
+                }}
+              >
+                Trả về giờ cố định {base(timeFor!.c).start_time}–{base(timeFor!.c).end_time}
+              </button>
+            ),
+          },
+        ]}
+        initial={{ start_time: timeFor?.c.start_time ?? "", end_time: timeFor?.c.end_time ?? "" }}
+        onSubmit={saveDayTime}
+        submitLabel="Lưu giờ ngày này"
       />
       <FormDialog
         open={!!noteFor}

@@ -153,9 +153,26 @@ export const isGuestRow = (m: Model, c: ClassRow) => {
 export const guestRows = (m: Model, date: string, hostId: string) =>
   live(m.db.classes).filter((x) => x.is_makeup && x.makeup_date === date && joinsOf(x) === hostId)
 /** Các buổi của một ngày, theo giờ (học bù học chung nằm trong lớp chủ, không tính riêng). */
+/** Giờ học đổi riêng một ngày (attendance_sessions.meta.time), VD lịch 14:00 mà hôm đó 16:30 mới học. */
+export const sessionTime = (s?: AttendanceSession) => {
+  const t = (s?.meta as { time?: { start?: string; end?: string } } | undefined)?.time
+  return t?.start && t?.end ? { start: t.start, end: t.end } : null
+}
+/** Lớp với giờ đúng của ngày đó (đã tính đổi giờ riêng ngày). Bản sao cùng id; sửa lịch cố định thì dùng m.cls(id). */
+export function onDate(m: Model, date: string, c: ClassRow): ClassRow {
+  const t = sessionTime(m.session(date, c.id))
+  return t ? { ...c, start_time: t.start, end_time: t.end } : c
+}
+/** Giờ cố định của lớp khi ngày đó đã đổi giờ (để hiện "lịch 14:00"), không đổi thì null. */
+export const movedFrom = (m: Model, c: ClassRow) => {
+  const o = m.cls(c.id)
+  return o && (o.start_time !== c.start_time || o.end_time !== c.end_time) ? o : null
+}
+
 export const classesOn = (m: Model, date: string) =>
   m.classes
     .filter((c) => onDay(c, date) && !isGuestRow(m, c))
+    .map((c) => onDate(m, date, c))
     .sort((a, b) => a.start_time.localeCompare(b.start_time) || a.subject.localeCompare(b.subject))
 
 /** "Nâng cao 1" → "NC1"; Basics giữ nguyên. */
@@ -426,7 +443,8 @@ export const payMinutes = (s: AttendanceSession | undefined): number | null => {
 /** Lương GV của một buổi: giờ × đơn giá, 50% khi chỉ có HV nghỉ không phép, trừ đi trễ.
     Buổi có số phút tính lương đặt tay: trả đúng số phút đó, không 50%, không trừ trễ. null = buổi không có lương. */
 export function sessionPay(m: Model, d: string, cid: string) {
-  const c = m.cls(cid)
+  const c0 = m.cls(cid)
+  const c = c0 && onDate(m, d, c0)
   const e = effectiveTeacherStatus(m, d, cid)
   if (!c || (e !== "P" && e !== "M")) return null
   const t = m.teacher(sessionTeacherId(m, d, c))

@@ -15,6 +15,8 @@ import { ClearFilters, FilterSelect, countBy, useUrlFilters } from "@/components
 import { DAYS_SHORT, byName, money, parseDate, vd, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import { PersonAvatar } from "@/components/person-avatar"
+import { StaffReport, TeacherSessions } from "@/components/reports/people-report"
+import { StatDetail, type StatKind } from "@/components/reports/stat-detail"
 
 type Range = { a: string; b: string; label: string
   /** Lọc theo giáo viên (id), rỗng = tất cả */
@@ -33,10 +35,13 @@ function intake(m: Model, a: string, b: string) {
   return { posts, byPlatform, leads, won, newStudents: newIds.size, newPaid: paidIds.size }
 }
 
-function StatGroup({ title, label, children }: { title: string; label: string; children: ReactNode }) {
+function StatGroup({ title, label, children, hint }: { title: string; label: string; children: ReactNode; hint?: string }) {
   return (
     <section className="flex flex-col gap-2" aria-label={`${title} — ${label}`}>
-      <h2 className="text-sm font-medium text-muted">{title}</h2>
+      <h2 className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium text-muted">
+        {title}
+        {hint ? <span className="text-xs font-normal">· {hint}</span> : null}
+      </h2>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">{children}</div>
     </section>
   )
@@ -44,29 +49,31 @@ function StatGroup({ title, label, children }: { title: string; label: string; c
 
 function Stats({ a, b, label }: Range) {
   const m = useM()
+  /* Bấm một ô để xem chi tiết các dòng tạo nên con số đó. */
+  const [open, setOpen] = useState<StatKind | null>(null)
   const st = rangeStats(m, a, b)
   const it = intake(m, a, b)
   const { late } = payReport(m, a, b)
   const lateSum = late.reduce((x, y) => x + y.deduct, 0)
   return (
     <div className="flex flex-col gap-4">
-      <StatGroup title="Tuyển sinh và học phí" label={label}>
+      <StatGroup title="Tuyển sinh và học phí" label={label} hint="bấm vào một ô để xem chi tiết">
         <StatCard
-          label="Bài đăng MKT"
+          label="Bài đăng MKT" onClick={() => setOpen("posts")}
           value={it.posts.length}
           sub={it.byPlatform.length ? it.byPlatform.slice(0, 3).map(([p, n]) => `${p} ${n}`).join(" · ") : "Chưa có bài đăng trong kỳ"}
           icon={Megaphone}
         />
-        <StatCard label="Khách tiềm năng mới" value={it.leads.length} sub={`thành công ${it.won}`} icon={UserPlus} />
+        <StatCard label="Khách tiềm năng mới" onClick={() => setOpen("leads")} value={it.leads.length} sub={`thành công ${it.won}`} icon={UserPlus} />
         <StatCard
-          label="Học viên đăng ký mới"
+          label="Học viên đăng ký mới" onClick={() => setOpen("new")}
           value={it.newStudents}
           sub={it.newStudents ? `đã đóng học phí ${it.newPaid} · chưa đóng ${it.newStudents - it.newPaid}` : "Tính theo phiếu Đăng ký mới lập trong kỳ"}
           tone={it.newStudents ? "success" : undefined}
           icon={UserRoundPlus}
         />
         <StatCard
-          label="Doanh thu"
+          label="Doanh thu" onClick={() => setOpen("revenue")}
           value={
             <span className="text-xl sm:text-2xl">
               <AnimatedNumber value={st.sum(st.paid)} money />
@@ -77,14 +84,14 @@ function Stats({ a, b, label }: Range) {
           icon={TrendingUp}
         />
         <StatCard
-          label="Đã đóng học phí"
+          label="Đã đóng học phí" onClick={() => setOpen("paid")}
           value={st.distinct(st.paid)}
           sub={`${st.paid.length} phiếu · mới ${st.paidNew.length} · gia hạn ${st.paidRenew.length}`}
           tone="success"
           icon={Receipt}
         />
         <StatCard
-          label="Nợ học phí"
+          label="Nợ học phí" onClick={() => setOpen("owe")}
           value={st.distinct(st.owe)}
           sub={`${money(st.sum(st.owe))} · ${st.owe.length} phiếu (hiện tại)`}
           tone={st.owe.length ? "danger" : undefined}
@@ -93,29 +100,30 @@ function Stats({ a, b, label }: Range) {
       </StatGroup>
       <StatGroup title="Lớp học" label={label}>
         <StatCard
-          label="Buổi học đã dạy"
+          label="Buổi học đã dạy" onClick={() => setOpen("held")}
           value={st.held}
           sub={`Lịch cố định ${st.scheduled} buổi/tuần${st.teacherAbsent ? ` · GV vắng ${st.teacherAbsent}` : ""}`}
           icon={CalendarCheck}
         />
-        <StatCard label="Lượt đi học" value={st.marks.P + st.marks.B} sub={`${st.presentStudents} học viên · học bù ${st.marks.B}`} tone="success" icon={UserCheck} />
+        <StatCard label="Lượt đi học" onClick={() => setOpen("present")} value={st.marks.P + st.marks.B} sub={`${st.presentStudents} học viên · học bù ${st.marks.B}`} tone="success" icon={UserCheck} />
         <StatCard
-          label="Lượt nghỉ học"
+          label="Lượt nghỉ học" onClick={() => setOpen("absent")}
           value={st.marks.L + st.marks.A}
           sub={`${st.absentStudents} học viên · phép ${st.marks.L} · không phép ${st.marks.A}`}
           tone={st.marks.L + st.marks.A ? "warning" : undefined}
           icon={UserX}
         />
         <StatCard
-          label="Sắp hết buổi"
+          label="Sắp hết buổi" onClick={() => setOpen("low")}
           value={st.low.length}
           sub={st.low.length ? st.low.slice(0, 4).map((x) => x.name).join(", ") + (st.low.length > 4 ? "…" : "") : "Không có"}
           tone={st.low.length ? "warning" : undefined}
           icon={CircleAlert}
         />
-        <StatCard label="Bảo lưu / nghỉ hẳn" value={`${st.hold} / ${st.left}`} sub="hiện tại" tone={st.hold + st.left ? "warning" : undefined} icon={CirclePause} />
-        <StatCard label="GV đi trễ" value={`${late.length} lượt`} sub={`Trừ lương ${money(lateSum)}`} tone={late.length ? "danger" : undefined} icon={Clock} />
+        <StatCard label="Bảo lưu / nghỉ hẳn" onClick={() => setOpen("status")} value={`${st.hold} / ${st.left}`} sub="hiện tại" tone={st.hold + st.left ? "warning" : undefined} icon={CirclePause} />
+        <StatCard label="GV đi trễ" onClick={() => setOpen("late")} value={`${late.length} lượt`} sub={`Trừ lương ${money(lateSum)}`} tone={late.length ? "danger" : undefined} icon={Clock} />
       </StatGroup>
+      <StatDetail kind={open} a={a} b={b} label={label} onClose={() => setOpen(null)} />
     </div>
   )
 }
@@ -187,12 +195,14 @@ function TeacherEval({ a, b, label, gv }: Range) {
     <Card>
       <CardHeader icon={Star}
         title={`Đánh giá giáo viên — ${label}`}
-        description="Giữ chân = (đang học + bảo lưu) ÷ tổng học viên từng học với GV. Các cột còn lại tính trong kỳ."
+        description="Bấm một GV để xem lại các buổi đã dạy (dạy ai, mấy giờ, bao lâu). Giữ chân = (đang học + bảo lưu) ÷ tổng học viên từng học với GV. Các cột còn lại tính trong kỳ."
       />
       <DataTable
         className="mt-3"
         rows={rows}
         rowKey={(r) => r.t.id}
+        detail={(r) => <TeacherSessions teacherId={r.t.id} a={a} b={b} />}
+        detailLabel="Xem các buổi đã dạy"
         empty="Chưa có giáo viên."
         cols={[
           { key: "t", head: "Giáo viên", cell: (r) => <span className="flex items-center gap-2.5 font-medium whitespace-nowrap"><PersonAvatar name={r.t.name} seed={r.t.id} size={28} />{r.t.name}</span> },
@@ -374,6 +384,7 @@ export default function ReportsPage() {
         <LateList {...r} />
         <Subs {...r} />
       </div>
+      {isAdmin ? <StaffReport a={r.a} b={r.b} label={r.label} /> : null}
     </div>
   )
 }

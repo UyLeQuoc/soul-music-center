@@ -249,6 +249,42 @@ export interface MarketingEvent extends SoftRow {
   note: string
 }
 
+/** Lịch làm việc nhân viên / lịch rảnh giáo viên. Dòng tuần: weekday; dòng theo ngày: on_date. */
+export interface Schedule extends SoftRow {
+  person_type: "staff" | "teacher"
+  person_id: string
+  weekday: number | null
+  on_date: string | null
+  start_time: string
+  end_time: string
+  /** work: ca làm NV · free: GV rảnh · off: nghỉ ngày on_date · cover: person_id làm thay cover_for ngày on_date */
+  kind: "work" | "free" | "off" | "cover"
+  cover_for: string
+  note: string
+}
+
+/** Việc cần làm của nhân viên. staff_id rỗng = ai trong ca cũng làm được. */
+export interface Task extends SoftRow {
+  title: string
+  staff_id: string
+  due_date: string
+  due_time: string
+  tag: string
+  repeat: "" | "day" | "week" | "month"
+  done: Record<string, { by: string; at: string }>
+  note: string
+}
+
+export type KpiKind = "revenue" | "new_students" | "leads" | "posts" | "renewals"
+/** Chỉ tiêu tháng (quản trị viên đặt). staff_id rỗng = cả trung tâm. */
+export interface Kpi extends SoftRow {
+  month: string
+  staff_id: string
+  kind: KpiKind
+  target: number
+  note: string
+}
+
 export interface AuditEntry {
   id: number
   at: string
@@ -282,6 +318,9 @@ export interface Db {
   commissions: Commission[]
   payeeAccounts: PayeeAccount[]
   marketingEvents: MarketingEvent[]
+  schedules: Schedule[]
+  tasks: Task[]
+  kpis: Kpi[]
   /** Chi nhánh đang xem */
   branchId: string
 }
@@ -300,3 +339,6 @@ export type SoftTable =
   | "incomes"
   | "commissions"
   | "marketing_events"
+  | "schedules"
+  | "tasks"
+  | "kpis"
