@@ -18,7 +18,7 @@ import { AddGuestButton, MakeupAction, joinsOf } from "@/components/attendance/m
 import { PersonAvatar } from "@/components/person-avatar"
 import { MARK_LABEL, TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
-import { classHours, classType, effectiveTeacherStatus, guestRows, lateDeduction, lateMinutes, payMinutes, sessionTeacherId, type Model } from "@/lib/domain"
+import { attendeeCount, classHours, classType, effectiveTeacherStatus, guestRows, lateDeduction, lateMinutes, payMinutes, sessionTeacherId, type Model } from "@/lib/domain"
 import { money, pad, vd } from "@/lib/format"
 import { useM } from "@/lib/model-context"
 import type { ClassRow, MarkStatus, TeacherStatus } from "@/lib/types"
@@ -146,7 +146,8 @@ export function TeacherLine({ c, date }: { c: ClassRow; date: string }) {
   const sub = !!(c.teacher_id && tid && tid !== c.teacher_id)
   const pm = payMinutes(s)
   const lm = pm != null ? 0 : lateMinutes(s, c)
-  const ded = teacher ? lateDeduction(m.settings, lm, teacher, classType(c)) : 0
+  const solo = classType(c) === "g" && attendeeCount(m, date, c.id) === 1
+  const ded = teacher ? lateDeduction(m.settings, lm, teacher, solo ? "1" : classType(c)) : 0
   const full = Math.round(classHours(c) * 60)
   /* Đặt số phút tính lương: GV chưa điểm danh thì tự ghi "Có dạy" (GV có đến). */
   const setPayMin = (v: number | null) => {
@@ -188,6 +189,9 @@ export function TeacherLine({ c, date }: { c: ClassRow; date: string }) {
             <span className="font-medium">{teacher?.name ?? "Chưa có GV"}</span>
             <span className={cn(eff === "A" ? "text-[var(--error-strong)]" : "text-muted")}> · {statusText}</span>
             {pm != null ? <span className="font-medium text-foreground tabular-nums"> · tính lương {pm} phút</span> : null}
+            {pm == null && (eff === "P" || eff === "M") && !c.is_makeup && solo ? (
+              <span className="font-medium text-foreground"> · 1 HV học, tính lương 1/1</span>
+            ) : null}
             {s?.arrival_time ? (
               <span className={cn("tabular-nums", lm > 0 ? "text-[var(--error-strong)]" : "text-muted")}>
                 {" "}

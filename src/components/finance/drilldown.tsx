@@ -175,7 +175,7 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
       if (!inR(d, a, b)) continue
       const p = sessionPay(m, d, cid)
       if (!p) continue
-      const { c, t, e, ty, h, half, rt, ded, payMin } = p
+      const { c, t, e, ty, solo, h, half, rt, ded, payMin } = p
       rows.push({
         key,
         d,
@@ -184,7 +184,7 @@ export function FinanceDrilldown({ k, onOpen, a, b, label }: { k: DrillKey | nul
             {t.name} <span className="text-muted">· {className(m, c)}</span>
           </>
         ),
-        sub: `${vd(d)} · ${ty === "1" ? "1/1" : "Nhóm"}${e === "M" ? " (bù)" : ""}${half ? " · 50%" : ""}${payMin != null ? ` · tính ${payMin} phút` : ""} · ${hoursFmt(h)}h × ${money(rt)}${ded ? ` · trừ trễ ${money(ded)}` : ""}`,
+        sub: `${vd(d)} · ${solo ? "Nhóm, 1 HV học → lương 1/1" : ty === "1" ? "1/1" : "Nhóm"}${e === "M" ? " (bù)" : ""}${half ? " · 50%" : ""}${payMin != null ? ` · tính ${payMin} phút` : ""} · ${hoursFmt(h)}h × ${money(rt)}${ded ? ` · trừ trễ ${money(ded)}` : ""}`,
         amount: h * rt - ded,
       })
     }

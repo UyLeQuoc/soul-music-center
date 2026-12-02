@@ -41,7 +41,7 @@ export function buildSheets(m: Model, isAdmin: boolean): Sheet[] {
     const p = sessionPay(m, d, cid)
     if (p) {
       // Buổi chỉ có HV nghỉ không phép: GV nhận 50% (quy tắc v5). Số phút đặt tay: trả đúng số phút đó.
-      const kind = (p.ty === "1" ? "1/1" : "Nhóm") + (p.e === "M" ? " (bù)" : "") + (p.half ? " (HV nghỉ KP · 50%)" : "") + (p.payMin != null ? ` (tính ${p.payMin} phút)` : "")
+      const kind = (p.solo ? "Nhóm · 1 HV học → 1/1" : p.ty === "1" ? "1/1" : "Nhóm") + (p.e === "M" ? " (bù)" : "") + (p.half ? " (HV nghỉ KP · 50%)" : "") + (p.payMin != null ? ` (tính ${p.payMin} phút)` : "")
       cc.push([d, p.t.name, ln, kind, r2(p.h), p.rt, p.gross, p.lm, p.ded, p.gross - p.ded])
     }
   }

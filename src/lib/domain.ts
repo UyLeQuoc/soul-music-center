@@ -428,10 +428,27 @@ export function shiftPeriod(p: Period, d: string, n: number) {
 }
 const inRange = (d: string | null | undefined, a: string, b: string) => !!d && d >= a && d <= b
 
+/** Điểm danh cả buổi: học viên của lớp + học viên học bù học chung lớp đó ngày đó (điểm ở dòng học bù). */
+function sessionMarks(m: Model, date: string, classId: string) {
+  const v = [...m.marks(date, classId).values()]
+  for (const g of guestRows(m, date, classId)) v.push(...m.marks(date, g.id).values())
+  return v
+}
+/** Số người thật sự học buổi đó: có mặt / học bù (kể cả học bù học chung) + khách học thử đã đến. */
+export function attendeeCount(m: Model, date: string, classId: string) {
+  let n = sessionMarks(m, date, classId).filter((v) => v === "P" || v === "B").length
+  for (const l of m.db.leads) {
+    if (l.deleted_at) continue
+    const tr = (l.meta as { trials?: { date: string; class_id: string; came: boolean | null }[] } | undefined)?.trials
+    if (Array.isArray(tr)) n += tr.filter((t) => t.date === date && t.class_id === classId && t.came === true).length
+  }
+  return n
+}
+
 /** Buổi chỉ có HV nghỉ không phép (không ai có mặt / học bù) mà GV vẫn đến: GV nhận 50%. */
 export function isHalfPay(m: Model, date: string, classId: string) {
-  const v = [...m.marks(date, classId).values()]
-  return v.length > 0 && v.includes("A") && !v.includes("P") && !v.includes("B")
+  const v = sessionMarks(m, date, classId)
+  return v.length > 0 && v.includes("A") && !v.includes("P") && !v.includes("B") && attendeeCount(m, date, classId) === 0
 }
 
 /** Số phút tính lương đặt tay cho buổi (meta.pay_min), VD GV đến mà HV xin nghỉ, GV ngồi chờ 30 phút. */
@@ -451,13 +468,15 @@ export function sessionPay(m: Model, d: string, cid: string) {
   if (!t) return null
   const s = m.session(d, cid)
   const pm = payMinutes(s)
-  const ty = classType(c)
+  // Lớp nhóm mà buổi đó chỉ 1 người học: tính lương 1/1; từ 2 người trở lên: lương nhóm (Hoan 02/12/2026).
+  const solo = classType(c) === "g" && attendeeCount(m, d, cid) === 1
+  const ty = solo ? "1" : classType(c)
   const h = pm != null ? pm / 60 : classHours(c)
   const half = pm == null && isHalfPay(m, d, cid)
   const rt = rate(t, ty) * (half ? 0.5 : 1)
   const lm = pm != null ? 0 : lateMinutes(s, c)
   const ded = lateDeduction(m.settings, lm, t, ty)
-  return { c, t, e, ty, h, half, payMin: pm, rt, lm, ded, gross: h * rt, s }
+  return { c, t, e, ty, solo, h, half, payMin: pm, rt, lm, ded, gross: h * rt, s }
 }
 
 export interface PayRowV5 extends PayRow {

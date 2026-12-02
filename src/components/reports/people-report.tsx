@@ -29,7 +29,7 @@ export function teacherSessions(m: Model, teacherId: string, a: string, b: strin
     const ids = [...new Set([...p.c.student_ids, ...marks.keys()])]
     const people = ids.map((id) => ({ name: m.student(id)?.name ?? "(đã xoá)", mark: marks.get(id) }))
     const sub = !!p.c.teacher_id && p.c.teacher_id !== teacherId
-    out.push({ d, c: p.c, h: p.h, half: p.half, payMin: p.payMin, late: p.lm, makeup: p.e === "M" || p.c.is_makeup, sub, people })
+    out.push({ d, c: p.c, h: p.h, solo: p.solo, half: p.half, payMin: p.payMin, late: p.lm, makeup: p.e === "M" || p.c.is_makeup, sub, people })
   }
   return out.sort((x, y) => y.d.localeCompare(x.d) || y.c.start_time.localeCompare(x.c.start_time))
 }
@@ -81,6 +81,7 @@ export function TeacherSessions({ teacherId, a, b }: { teacherId: string; a: str
                     {r.sub ? <Badge tone="warning">Dạy thay</Badge> : null}
                     {r.makeup ? <Badge tone="primary">Học bù</Badge> : null}
                     {r.half ? <Badge>HV nghỉ KP · 50%</Badge> : null}
+                    {r.solo ? <Badge tone="primary">1 HV học · lương 1/1</Badge> : null}
                     {r.payMin != null ? <Badge>Tính {r.payMin} phút</Badge> : null}
                     {r.late ? <Badge tone="danger">Trễ {r.late} phút</Badge> : null}
                   </span>
