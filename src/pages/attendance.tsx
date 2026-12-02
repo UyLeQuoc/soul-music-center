@@ -18,6 +18,7 @@ import { classProgress } from "@/components/attendance/class-attendance"
 import { classLevel, classesOn, live, rate, sessionTeacherId } from "@/lib/domain"
 import { DAYS_SHORT, byName, hoursFmt, matches, money, parseDate, timeToMin, today, vdShort, vnCompare } from "@/lib/format"
 import { useM } from "@/lib/model-context"
+import { sessionNames } from "@/lib/trials"
 import type { ClassRow } from "@/lib/types"
 
 type Timing = "live" | "soon" | null
@@ -115,7 +116,7 @@ function DailyAttendance() {
         if (mon && c.subject !== mon) return false
         if (phong && c.room !== phong) return false
         if (q) {
-          const names = c.student_ids.map((id) => m.student(id)?.name ?? "")
+          const names = sessionNames(m, date, c)
           if (!matches(q, ...names, c.subject, c.room, classLevel(m, c), c.note, m.teacher(teacherOf(c))?.name)) return false
         }
         return true

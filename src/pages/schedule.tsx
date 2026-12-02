@@ -18,9 +18,10 @@ import { RoomView } from "@/components/schedule/room-view"
 import { Segmented } from "@/components/schedule/shared"
 import { MAX_GROUP, ROOMS, SUBJECTS, TEACHER_STATUS_LABEL } from "@/lib/constants"
 import { useMutations } from "@/lib/data"
-import { classLevel, onDate, effectiveTeacherStatus, freeSlots, isFull, isGuestRow, onDay, regularClasses, studentNames, subList } from "@/lib/domain"
+import { classLevel, onDate, effectiveTeacherStatus, freeSlots, isGuestRow, onDay, regularClasses, studentNames, subList } from "@/lib/domain"
 import { DAYS, DAYS_SHORT, byName, matches, parseDate, shiftDate, today, vd, vdShort, weekRange, WEEK_ORDER } from "@/lib/format"
 import { useM } from "@/lib/model-context"
+import { seatsOn, sessionNames } from "@/lib/trials"
 import type { ClassRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -121,7 +122,7 @@ function DayCard({ weekday, date, list, clashes, open, onToggle, menu }: {
   menu: (c: ClassRow, date: string) => ReactNode
 }) {
   const m = useM()
-  const free = list.reduce((a, c) => a + freeSlots(c), 0)
+  const free = list.reduce((a, c) => a + seatsOn(m, date, c).free, 0)
   const isToday = date === today()
   const clashCount = list.filter((c) => clashes.get(c.id)?.teacher).length
   /* Lớp đang mở khung điểm danh (mở nhiều lớp cùng lúc được). */
@@ -290,10 +291,10 @@ export default function SchedulePage() {
             if (!onDay(c, date) || isGuestRow(m, c)) return false
             if (subject !== ALL && c.subject !== subject) return false
             if (room !== ALL && c.room !== room) return false
-            if (onlyFree && (c.is_makeup || isFull(c))) return false
+            if (onlyFree && (c.is_makeup || !seatsOn(m, date, c).free)) return false
             // GV theo lịch hoặc GV thật sự đứng lớp ngày đó (dạy thay cũng tính).
             if (teacher !== ALL && c.teacher_id !== teacher && dayTeacher(m, date, c) !== teacher) return false
-            return matches(q, studentNames(m, c), c.subject, c.room, classLevel(m, c), c.note)
+            return matches(q, ...sessionNames(m, date, c), c.subject, c.room, classLevel(m, c), c.note)
           })
           .map((c) => onDate(m, shiftDate(w1, dayOrder(d)), c))
           .sort((a, b) => a.start_time.localeCompare(b.start_time) || a.subject.localeCompare(b.subject)),
@@ -310,7 +311,7 @@ export default function SchedulePage() {
   /* Đếm trên các lớp đang hiện, để bộ lọc không báo trùng của lớp đã bị ẩn. */
   const teacherClashed = days.reduce((a, d) => a + d.list.filter((c) => d.byClass.get(c.id)?.teacher).length, 0)
   const filtered = f.active
-  const shownFree = days.reduce((a, d) => a + d.list.reduce((x, c) => x + freeSlots(c), 0), 0)
+  const shownFree = days.reduce((a, d) => a + d.list.reduce((x, c) => x + seatsOn(m, d.date, c).free, 0), 0)
 
   /* Mở sẵn "hôm nay" (không có thì ngày tới gần nhất, rồi ngày đầu); đang lọc thì mở mọi ngày khớp.
      Bấm tay để mở / thu gọn từng ngày, nhớ theo tuần + bộ lọc đang xem. */

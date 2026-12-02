@@ -13,7 +13,7 @@ import { MakeupBadge } from "@/components/schedule/shared"
 import { ClassAttendance, classProgress } from "@/components/attendance/class-attendance"
 import { useNow } from "@/components/overview/use-now"
 import { AvatarStack, StudentLink, TrialTag } from "@/components/student-panel"
-import { trialsIn } from "@/lib/trials"
+import { seatsOn, trialsIn } from "@/lib/trials"
 import { useMutations } from "@/lib/data"
 import { capacity, classLevel, freeSlots, guestRows, movedFrom, sessionTeacherId, studentNames, type Model } from "@/lib/domain"
 import { DAYS, byName, parseDate, timeToMin, vdShort } from "@/lib/format"
@@ -91,15 +91,20 @@ export function TeacherText({ c, date }: { c: ClassRow; date: string }) {
 }
 
 /** "2/4 · còn 2 chỗ" — chỗ của lớp, đi cùng môn học như cột môn ở bảng cũ. */
-export function SlotText({ c }: { c: ClassRow }) {
+/** Sĩ số buổi đó: tính cả học bù học chung và khách học thử của đúng ngày đang xem. */
+export function SlotText({ c, date }: { c: ClassRow; date?: string }) {
+  const m = useM()
   if (c.is_makeup) return <span className="text-muted tabular-nums">{c.student_ids.length} HV</span>
-  const n = c.student_ids.length
+  const s = date ? seatsOn(m, date, c) : { total: c.student_ids.length, guests: 0, trials: 0, free: freeSlots(c) }
+  const n = s.total
   const cap = capacity(c)
-  const f = freeSlots(c)
+  const f = s.free
+  const extra = [s.guests ? `${s.guests} bù` : "", s.trials ? `${s.trials} thử` : ""].filter(Boolean).join(", ")
   return (
     <span className="whitespace-nowrap tabular-nums">
       <span className="text-muted">
         {n}/{cap}
+        {extra ? ` (${extra})` : ""}
       </span>
       {f > 0 ? <span className="font-medium text-[var(--success)]"> · còn {f} chỗ</span> : <span className="text-muted"> · {c.is_full && cap - n > 0 ? "full" : "đầy"}</span>}
     </span>
@@ -306,7 +311,7 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                       <Subject name={c.subject} className="font-medium" />
                       <span className="mt-0.5 block text-xs text-pretty text-muted">
                         {classLevel(m, c) ? `${classLevel(m, c)} · ` : ""}
-                        <SlotText c={c} />
+                        <SlotText c={c} date={date} />
                       </span>
                     </Td>
                     <Td className="whitespace-nowrap tabular-nums">
@@ -353,7 +358,7 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <div className="flex min-w-0 items-start gap-2">
-                    <AvatarStack ids={c.student_ids} size={22} max={3} />
+                    <AvatarStack ids={[...c.student_ids, ...(c.is_makeup ? [] : guestRows(m, date, c.id).flatMap((x) => x.student_ids))]} size={22} max={3} />
                     <p className="min-w-0 flex-1 text-sm font-medium text-pretty">
                       <StudentLinks c={c} date={date} />
                     </p>
@@ -364,7 +369,7 @@ export function ClassRows({ date, list, open, onToggle, onTouch, menu, clashes, 
                     <Subject name={c.subject} className="text-foreground/85" />
                     {[classLevel(m, c), c.room ? `Phòng ${c.room}` : ""].filter(Boolean).map((x) => `\u00a0· ${x}`).join("")}
                     {"\u00a0· "}
-                    <SlotText c={c} />
+                    <SlotText c={c} date={date} />
                   </span>
                   <NoteText c={c} />
                   <div className="flex flex-wrap items-center justify-between gap-2">

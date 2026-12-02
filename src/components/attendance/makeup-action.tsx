@@ -12,9 +12,10 @@ import { Badge } from "@/components/common"
 import { PersonAvatar } from "@/components/person-avatar"
 import { ClassFormDialog, makeupRow } from "@/components/schedule/class-form"
 import { useMutations } from "@/lib/data"
-import { classType, classesOn, freeSlots, guestRows, joinsOf, levelShort, sessionTeacherId, type Model } from "@/lib/domain"
+import { classType, classesOn, guestRows, joinsOf, levelShort, sessionTeacherId, type Model } from "@/lib/domain"
 import { DAYS_SHORT, byName, parseDate, searchKey, shiftDate, today, vdShort } from "@/lib/format"
 import { useM } from "@/lib/model-context"
+import { seatsOn } from "@/lib/trials"
 import type { ClassRow } from "@/lib/types"
 
 export { joinsOf }
@@ -30,8 +31,7 @@ function suggestions(m: Model, studentId: string, subject: string, from: string)
       const r = m.session(d, c.id)
       if (r?.teacher_status === "A" && (r.teacher_id ?? c.teacher_id) === c.teacher_id) continue // lớp nghỉ ngày đó
       // Chỗ đã có học viên học bù chung ngày đó cũng tính là đã dùng.
-      const joined = m.classes.filter((x) => x.is_makeup && x.makeup_date === d && joinsOf(x) === c.id).reduce((a, x) => a + x.student_ids.length, 0)
-      const free = freeSlots(c) - joined
+      const free = seatsOn(m, d, c).free
       if (free <= 0) continue
       out.push({ date: d, c, free, teacherId: sessionTeacherId(m, d, c) })
       if (out.length >= 6) break

@@ -37,6 +37,19 @@ export const nextTrial = (l: Lead, from: string) =>
     .filter((t) => t.date >= from)
     .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))[0]
 
+/** Tên mọi người học buổi đó (cố định + học bù học chung + khách học thử), để ô tìm kiếm tìm ra lớp. */
+export function sessionNames(m: Model, date: string, c: ClassRow) {
+  const ids = [...c.student_ids, ...(c.is_makeup ? [] : guestRows(m, date, c.id).flatMap((x) => x.student_ids))]
+  return [...ids.map((id) => m.student(id)?.name ?? ""), ...trialsIn(m, date, c.id).map((x) => x.lead.name)].filter(Boolean)
+}
+
+/** Sĩ số đúng một buổi: học viên cố định + học bù học chung + khách học thử ngày đó. */
+export function seatsOn(m: Model, date: string, c: ClassRow) {
+  const guests = c.is_makeup ? 0 : guestRows(m, date, c.id).reduce((a, x) => a + x.student_ids.length, 0)
+  const trials = trialsIn(m, date, c.id).length
+  return { fixed: c.student_ids.length, guests, trials, total: c.student_ids.length + guests + trials, free: Math.max(0, freeSlots(c) - guests - trials) }
+}
+
 /** Lớp nhóm cùng nhạc cụ còn chỗ trong 14 ngày tới (trừ chỗ đã có học bù / học thử ngày đó). */
 export function trialSlots(m: Model, subject: string, from: string, any = false) {
   const want = subject ? instrumentOf(subject) : ""
@@ -48,8 +61,7 @@ export function trialSlots(m: Model, subject: string, from: string, any = false)
       if (!any && want && instrumentOf(c.subject) !== want) continue
       const r = m.session(d, c.id)
       if (r?.teacher_status === "A" && (r.teacher_id ?? c.teacher_id) === c.teacher_id) continue
-      const used = guestRows(m, d, c.id).reduce((a, x) => a + x.student_ids.length, 0) + trialsIn(m, d, c.id).length
-      const free = freeSlots(c) - used
+      const free = seatsOn(m, d, c).free
       if (free <= 0) continue
       out.push({ date: d, c, free, teacherId: sessionTeacherId(m, d, c) })
       if (out.length >= 8) break
