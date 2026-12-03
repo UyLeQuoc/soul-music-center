@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Tiềm năng dạng cột theo trạng thái (quy ước CRM): hai cột đang theo (Chưa phản hồi, Đang tư vấn) ở trước,
    khách đã chốt / không thành tách sang cột "Đã đóng" gọn bên phải. Kéo thẻ sang cột khác để đổi trạng thái;
    bấm thẻ mở hồ sơ khách (đổi trạng thái ở đó, dùng được trên màn cảm ứng). Thẻ chỉ có Gọi · Zalo · ⋯.

@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Lịch sử thay đổi (quản trị viên): ai thêm / sửa / xoá gì, lúc nào, đổi từ gì sang gì. */
 import { useState } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"

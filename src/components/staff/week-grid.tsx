@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Lưới lịch tuần (như bảng "LỊCH LÀM VIỆC" Hoan gửi): cột = thứ, hàng = 30 phút, mỗi ca là một khối màu
    "Vân (15h30-20h30)". Dùng chung cho lịch làm nhân viên và lịch rảnh giáo viên. Khối trùng giờ chia làn. */
 import type { ReactNode } from "react"

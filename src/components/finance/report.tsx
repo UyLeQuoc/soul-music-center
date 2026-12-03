@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Báo cáo tài chính (vFinR của app v8-1): tổng kết kỳ, hai biểu đồ tròn (doanh thu theo môn, cơ cấu chi phí, có %),
    biểu đồ theo tháng của năm, các cơ cấu doanh thu khác,
    báo cáo kết quả kinh doanh so với kỳ trước (bấm dòng xem chi tiết), lưu chuyển tiền, công nợ phải thu. */

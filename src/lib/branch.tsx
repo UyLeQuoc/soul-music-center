@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Chi nhánh đang làm việc. Mỗi chi nhánh dữ liệu riêng; nhân viên chỉ thấy chi nhánh được giao,
    quản trị viên thấy tất cả và tự tạo chi nhánh mới. Chọn chi nhánh nhớ theo máy (localStorage). */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"

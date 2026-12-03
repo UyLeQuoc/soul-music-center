@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Bộ lọc dùng chung cho mọi trang — cùng khuôn với Lịch học:
    một hàng (ô tìm bên trái, các ô chọn, "Xoá lọc" chỉ hiện khi đang lọc), lưu trên URL để chép link
    mở ra đúng cách xem, một dòng "Đang lọc: N … khớp", và khối rỗng "Không có … khớp bộ lọc". */

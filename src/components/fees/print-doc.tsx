@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Phiếu báo học phí / Biên lai học phí — giữ đúng khuôn giấy của app cũ (màu đỏ phiếu báo, cam biên lai,
    chữ serif, bảng kẻ ô, QR VietQR). Tài liệu dùng style inline để in qua iframe ra đúng như trên màn hình:
    in thẳng từ Dialog thì khung Dialog (fixed + transform, cuộn trong) cắt mất phiếu khi in. */

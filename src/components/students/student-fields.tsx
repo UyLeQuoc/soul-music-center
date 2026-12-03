@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Ô hồ sơ học viên dùng chung cho Đăng ký học viên (bước 1) và Sửa học viên: cùng thứ tự, cùng chữ, cùng gợi ý. */
 import type { Field } from "@/components/form-dialog"
 import { PlatformIcon } from "@/components/platform-icon"

@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Điểm danh theo ngày — việc chính hằng ngày. Dòng lớp và khung điểm danh dùng chung với Lịch học (components/schedule/class-rows):
    bấm dòng lớp là mở khung ngay bên dưới. Lớp đã tới giờ mà chưa điểm danh xong thì mở sẵn. */
 import { useEffect, useMemo, useRef, useState } from "react"

@@ -1,3 +1,7 @@
+-- Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+-- Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+-- are not permitted without written permission from the copyright holder.
+
 -- Nạp toàn bộ dữ liệu một chi nhánh trong MỘT lần gọi (thay cho ~19 truy vấn song song).
 -- security invoker: RLS vẫn áp dụng (nhân viên không nhận chi phí, lương/giờ, chi nhánh khác).
 create or replace function public.load_branch(p_branch text)

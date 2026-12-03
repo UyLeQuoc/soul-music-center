@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Hồ sơ học viên: panel trượt phải, mở từ bất kỳ đâu bằng <StudentLink id> hoặc useStudentPanel().open(id).
    Gom mọi thứ về một học viên vào một chỗ: gói, buổi còn lại, lịch học, điểm danh gần đây, học phí. */
 import { createContext, useContext, useState, type ReactNode } from "react"

@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Hẹn gọi lại: khách còn đang theo (Chưa phản hồi, Đang tư vấn) mà ngày hẹn đã tới hoặc đã qua. */
 import { parseDate, today } from "@/lib/format"
 import type { Lead } from "@/lib/types"

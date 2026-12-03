@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Giáo viên (vTea / editTea): đơn giá lương theo giờ, 1 kèm 1 và lớp nhóm.
    Quản trị viên thấy thêm tài khoản ngân hàng nhận lương (bảng riêng, RLS chỉ admin). */
 import { useState } from "react"

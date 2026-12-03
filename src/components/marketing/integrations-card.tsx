@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Cài đặt (quản trị viên): khoá YouTube API và URL dịch vụ trung gian để Marketing tự lấy lượt xem.
    Lưu ở bảng `integrations` (chỉ quản trị viên đọc được); Edge Function post-stats đọc phía server. */
 import { useEffect, useState } from "react"

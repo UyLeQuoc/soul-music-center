@@ -1,3 +1,7 @@
+-- Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+-- Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+-- are not permitted without written permission from the copyright holder.
+
 -- Additive only: the frontend live before this migration keeps working.
 -- 1) students.referrer: who referred the student (Hoan's feedback 2026-12-01).
 -- 2) incomes: money received outside tuition invoices, or tuition from before the app

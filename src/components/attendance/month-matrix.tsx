@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Bảng điểm danh tháng (bản v5 vMat, chuyển từ Báo cáo sang Điểm danh): học viên đang học hoặc có điểm danh
    trong tháng; mã C · P · K · B, HP là ngày đóng học phí; cột tên và cột Còn ghim khi cuộn ngang. */
 import { useMemo } from "react"

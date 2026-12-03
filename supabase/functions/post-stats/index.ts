@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 // Lấy lượt xem / tương tác của một bài đăng marketing (bản v8-1: getStats / refPost).
 // Khoá YouTube API và URL dịch vụ trung gian nằm ở bảng `integrations` (chỉ quản trị viên đọc được),
 // hàm này đọc bằng service role nên khoá không bao giờ lộ ra trình duyệt.

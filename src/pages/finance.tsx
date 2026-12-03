@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Tài chính (vFin của app v8-1) — chỉ quản trị viên. Hai mục: "Tổng quan & lương" (doanh thu, chi phí, lợi nhuận;
    lương GV 50% khi HV chỉ nghỉ không phép, trừ đi trễ; lương NV = giờ × lương/giờ + hoa hồng; QR chuyển lương;
    chi phí khác) và "Báo cáo tài chính" (biểu đồ, kết quả kinh doanh, lưu chuyển tiền, công nợ).

@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Chi nhánh (quản trị viên): mỗi chi nhánh dữ liệu riêng, cùng giao diện. Tạo chi nhánh mới là có ngay
    một bộ dữ liệu trống (học viên, lớp, học phí…); cài đặt in phiếu và QR sao chép từ chi nhánh đang xem. */
 import { useEffect, useState } from "react"

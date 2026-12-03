@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Ô lương/giờ sửa tại chỗ: gõ số, rời ô (hoặc Enter) thì lưu. Hiện phân cách nghìn kiểu Việt. */
 import { useState } from "react"
 import { Input } from "@/components/ui/input"

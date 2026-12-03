@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Lịch theo phòng: một ngày, mỗi phòng một cột, trục dọc là giờ. Khoảng trắng = phòng rảnh, để xếp lớp mới.
    Nhiều lớp cùng giờ trong một phòng nằm cạnh nhau (một phòng dạy được nhiều lớp, không báo trùng).
    Bấm một lớp là mở khung điểm danh (cùng khung với Lịch học / Điểm danh); ⋯ trên khối có đủ Đổi GV, Ghi chú, Sửa, Xoá. */

@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Điểm danh một buổi học, dùng chung cho trang Điểm danh (thẻ lớp) và Lịch học (bấm dòng lớp là mở ngay bên dưới).
    HV: [Có mặt] (trừ buổi, bấm lại để bỏ) · [Vắng ▾] Phép (không trừ) · Không phép (trừ buổi) · Học bù (trừ buổi).
    Lớp chưa ai điểm danh: một nút "Cả lớp có mặt".

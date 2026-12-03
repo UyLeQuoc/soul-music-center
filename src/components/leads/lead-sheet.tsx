@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Hồ sơ một khách tiềm năng: ô trượt phải mở khi bấm dòng / thẻ. Sửa ngay tại chỗ trạng thái, người tư vấn,
    nguồn, ngày hẹn, ghi chú (cùng lệnh ghi như trước); Gọi / Zalo; chốt xong thì Chuyển thành học viên. */
 import { useEffect, useState, type ReactNode } from "react"

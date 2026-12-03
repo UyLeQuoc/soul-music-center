@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Giao việc + KPI cho nhân viên (đề xuất của Hoan 02/12/2026).
    Việc: một lần hoặc lặp (hằng ngày / trong tuần / trong tháng), giao một người hoặc "ai trong ca".
    KPI: chỉ tiêu tháng (doanh thu, học viên mới, gia hạn, khách tiềm năng, bài đăng) cho một nhân viên hoặc cả trung tâm;

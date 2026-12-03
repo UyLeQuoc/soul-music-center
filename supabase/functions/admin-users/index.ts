@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 // Quản lý tài khoản — admin (toàn hệ thống) và branch_admin (chỉ nhân viên/quản lý/giáo viên thuộc chi nhánh của mình) gọi được.
 // Hành động: create, update (họ tên / vai trò / khoá-mở / chi nhánh / giáo viên), reset_password.
 // Không gửi email (Supabase free không có SMTP riêng): quản trị đặt mật khẩu ban đầu rồi báo trực tiếp.

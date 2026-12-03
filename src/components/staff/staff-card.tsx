@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Thẻ nhân viên ở Tổng quan (đề xuất của Hoan 02/12/2026, có hình minh hoạ):
    tên người trong ca (máy lễ tân dùng chung tài khoản "Soul Music Center"), Check in / Check out theo lịch làm,
    KPI doanh thu + học viên mới, việc cần làm hôm nay.

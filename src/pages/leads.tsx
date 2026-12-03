@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Học viên tiềm năng (vLead của app cũ): theo dõi khách tư vấn tới khi chốt, chuyển thành học viên.
    Dòng / thẻ chỉ để xem (tên, SĐT, môn, nguồn, trạng thái, ghi chú cuối) + Gọi · Zalo · ⋯;
    bấm vào mở hồ sơ khách bên phải để đổi trạng thái, tư vấn, nguồn, hẹn, ghi chú. */

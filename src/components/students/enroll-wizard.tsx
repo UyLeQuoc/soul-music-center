@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Đăng ký học viên: một luồng 3 bước trong một ô trượt phải, thay cho đi qua Học viên → Lịch học → Học phí.
    1 Thông tin (hồ sơ + gói) · 2 Xếp lớp (lớp cùng môn còn chỗ) · 3 Học phí (phiếu "Đăng ký mới", thu ngay hoặc chỉ tạo phiếu báo).
    Mở từ Học viên (nút chính, ?them=1), Tiềm năng ("Chuyển thành học viên", điền sẵn từ khách) và Tìm nhanh.

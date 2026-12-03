@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Liên hệ nhanh một khách: Gọi (tel:) và Zalo (zalo.me/<số>), cùng menu ⋯ (Sửa, Chuyển thành học viên, Xoá).
    Trên máy có chuột, các nút chỉ hiện khi rê / focus vào dòng (thẻ) để danh sách gọn; màn cảm ứng luôn hiện. */
 import { MoreHorizontal, Pencil, Phone, Sparkles, Trash2, UserPlus } from "lucide-react"

@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Phiếu học phí: tạo phiếu gia hạn nhanh (mkInv), báo hàng loạt (useBulkRenew), form phiếu (editInv), form thu tiền (payInv).
    Dùng chung cho trang Học phí và trang Học viên. */
 import { useCallback, useMemo, useState } from "react"

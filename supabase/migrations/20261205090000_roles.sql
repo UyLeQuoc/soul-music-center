@@ -1,3 +1,7 @@
+-- Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+-- Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+-- are not permitted without written permission from the copyright holder.
+
 -- Phân quyền 5 vai trò:
 --   admin        (Quản trị viên): tối cao, toàn quyền mọi chi nhánh + quản lý Chi nhánh, Integrations, tài khoản quản trị.
 --   branch_admin (Quản trị chi nhánh): toàn quyền trong các chi nhánh được giao (gồm Tài chính, Cài đặt, Thùng rác, Lịch sử, Tài khoản nhân viên/quản lý/GV của chi nhánh đó).

@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Tài khoản (chỉ quản trị viên): tạo tài khoản, đổi vai trò, đặt lại mật khẩu, khoá / mở khoá.
    Không ai tự đăng ký được; Supabase free không gửi email nên mật khẩu ban đầu do quản trị viên đặt và báo trực tiếp. */
 import { useState } from "react"

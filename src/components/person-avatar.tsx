@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Avatar vẽ tay (DiceBear "Notionists" — Zoish, CC0 1.0), sinh ngay trên máy từ tên nên mỗi người
    luôn cùng một hình, không gọi mạng. Nền là các tông ấm hợp đỏ / vàng kim của SOUL. */
 import { createAvatar } from "@dicebear/core"

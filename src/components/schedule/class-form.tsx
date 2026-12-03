@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Form buổi học (editCls của app cũ), dùng chung cho Lịch học và Điểm danh (Xếp học bù → Chọn ngày khác…).
    Lịch học bù = một dòng lớp is_makeup, chỉ hiện đúng makeup_date, tự rời lịch khi học viên đã học xong.
    Lớp nhóm: chọn học viên mới vào một ô thì chọn được "Học bù 1 buổi" riêng cho người đó (lớp vẫn lặp mỗi tuần):

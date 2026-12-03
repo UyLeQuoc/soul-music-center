@@ -1,3 +1,7 @@
+-- Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+-- Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+-- are not permitted without written permission from the copyright holder.
+
 -- Gỡ giá trị mặc định 'cn1' tạm thời của branch_id (đặt ở 20261201090000_branches_v8 để bản frontend cũ chạy tiếp).
 -- Bản frontend mới luôn gửi branch_id (data.ts: save, setMark(s), setSession, bulkUpsert, setStaffRate, setPayee),
 -- bảng con lấy chi nhánh từ bảng cha (fill_branch_from_parent). Chạy SAU khi bản frontend mới đã lên production.

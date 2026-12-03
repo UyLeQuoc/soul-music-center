@@ -1,3 +1,7 @@
+-- Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+-- Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+-- are not permitted without written permission from the copyright holder.
+
 -- Additive only: the frontend live before this migration keeps working.
 -- Hoan's proposal 2026-12-02 ("Đề xuất cải thiện app quản lý"):
 -- 1) schedules: staff work schedule (weekly + per-date cover / day off / extra shift)

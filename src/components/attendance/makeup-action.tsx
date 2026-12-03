@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Xếp học bù ngay ở Điểm danh: học viên nghỉ có phép → gợi ý tối đa 6 buổi cùng môn còn chỗ trong 14 ngày tới,
    bấm một lần là có lịch học bù (một dòng lớp is_makeup đúng ngày đó, như form Lịch học).
    Học bù "học chung" một lớp còn chỗ: không gắn GV riêng (GV lớp đó đã có lương giờ đó, gắn nữa là trả hai lần),

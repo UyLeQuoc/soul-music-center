@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Định dạng kiểu Việt Nam: tiền "1.600.000 đ", ngày dd/mm/yyyy, tuần bắt đầu Thứ 2, giờ 24h. */
 
 export const pad = (n: number) => String(n).padStart(2, "0")

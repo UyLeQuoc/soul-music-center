@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Chụp phiếu báo / biên lai thành ảnh PNG để gửi qua Zalo (chép dán, tải về, hoặc chia sẻ trên điện thoại).
    Ảnh ngoài trang (QR VietQR) được tải trước thành data URL: link .png của VietQR chuyển hướng sang .svg mà
    bước chuyển hướng không có CORS, nên lấy thẳng bản .svg (có CORS) rồi mới chụp. */

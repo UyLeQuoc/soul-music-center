@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Sự kiện / hoạt động marketing (v8-1: MKA, editAct, vAct). Chi phí tự cộng vào Marketing trong Tài chính;
    khách đến từ sự kiện thì ở Tiềm năng chọn Nguồn = "Sự kiện". */
 import { useState } from "react"

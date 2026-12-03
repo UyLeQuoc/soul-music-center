@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Học thử miễn phí cho khách tiềm năng (Hoan 02/12/2026): xếp vào lịch mà không phải tạo học viên mới,
    học xong tự rời lịch (buổi học thử chỉ hiện đúng ngày đó), khách vẫn giữ lịch sử "đã học thử".
    Lưu trong leads.meta.trials. Học chung một lớp nhóm còn chỗ: không tính thêm lương GV.

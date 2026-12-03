@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Marketing (vMkt của bản v8-1): bài đăng + sự kiện theo nền tảng và hiệu quả từng nguồn trong kỳ.
    Dán link bài đăng → tự nhận nền tảng, tự lấy lượt xem (Edge Function post-stats). Chi phí bài đăng
    và sự kiện tự cộng vào mục Tài chính. Mọi người dùng được. */

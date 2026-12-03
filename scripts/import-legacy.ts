@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Nhập file sao lưu JSON của app HTML cũ vào Supabase (ghi đè theo id, chạy lại nhiều lần không trùng).
    Chạy: node --env-file=.env.local scripts/import-legacy.ts [đường-dẫn.json] [mã-chi-nhánh, mặc định cn1]
    Cần SUPABASE_URL + SUPABASE_SECRET_KEY trong .env.local (không commit). */

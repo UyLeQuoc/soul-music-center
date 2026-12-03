@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Chọn kỳ báo cáo (Ngày · Tuần · Tháng · Năm · Tùy chọn) — dùng chung cho Báo cáo, Tài chính, Marketing.
    Giữ trong URL (?ky=m&ngay=2026-11-30, tuỳ chọn: ?ky=c&tu=…&den=…) để chép link mở ra đúng kỳ.
    Bấm vào nhãn kỳ để nhảy nhanh: lịch (ngày, tuần), lưới tháng, danh sách năm. */

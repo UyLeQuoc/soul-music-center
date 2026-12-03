@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Tạo tài khoản (dùng để tạo admin đầu tiên; sau đó admin tạo tài khoản trong app).
    Chạy: node --env-file=.env.local scripts/create-user.ts <email> <mật-khẩu> "<Họ tên>" [admin|branch_admin|manager|staff|teacher] [chi-nhánh,chi-nhánh…]
    Các vai trò ngoài admin cần ít nhất một chi nhánh (mặc định cn1). */

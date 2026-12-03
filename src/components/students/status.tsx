@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Bảo lưu / nghỉ học (bản v5): đổi trạng thái thì rút khỏi lớp (nhớ lớp và GV), quay lại học thì xếp lại lớp cũ còn chỗ. */
 import { useCallback } from "react"
 import { toast } from "sonner"

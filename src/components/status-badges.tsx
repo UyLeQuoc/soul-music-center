@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Nhãn trạng thái dùng chung, để cùng một trạng thái ở mọi trang có cùng chữ, cùng màu:
    điểm danh (Có mặt / Phép / Không phép / Học bù), số buổi còn lại, phiếu học phí (Đã thu / Chưa thu / quá hạn). */
 import { AlarmClock } from "lucide-react"

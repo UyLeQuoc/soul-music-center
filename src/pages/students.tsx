@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Học viên — tra cứu gói học và số buổi còn lại; đăng ký mới (luồng 3 bước), nhập nhanh hồ sơ, sửa, tạo phiếu báo.
    Buổi còn lại = số buổi từ sổ cũ − buổi đã học (Có mặt, Không phép, Học bù) + buổi của các phiếu đã thu. */
 import { useEffect, useMemo, useState } from "react"

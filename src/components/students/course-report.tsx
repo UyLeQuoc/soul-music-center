@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Thống kê buổi học trong khoá (bản v5 stuRep) — tờ in gửi phụ huynh. Style inline để in qua iframe đúng như trên màn. */
 import { useEffect, useRef, useState } from "react"
 import { History, Printer } from "lucide-react"

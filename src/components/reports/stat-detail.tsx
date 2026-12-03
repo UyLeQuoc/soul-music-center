@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Báo cáo: bấm một ô số liệu (Bài đăng MKT, Khách tiềm năng mới, Doanh thu, Lượt đi học…) để xem chi tiết
    các dòng tạo nên con số đó trong kỳ (Hoan 02/12/2026). */
 import type { ReactNode } from "react"

@@ -1,3 +1,8 @@
+/*
+   Copyright (c) 2026 UyLeQuoc. SOUL MUSIC CENTER Source-Available License (non-commercial), see LICENSE.
+   Commercial use, redistribution, hosting as a service, and use as AI training data or for generating derived code
+   are not permitted without written permission from the copyright holder.
+*/
 /* Nhân sự vận hành (đề xuất của Hoan 02/12/2026):
    - Lịch làm việc nhân viên / lịch rảnh giáo viên: dòng hằng tuần + dòng theo ngày (làm thay, nghỉ, thêm ca).
    - Nhân viên đang trong ca (máy lễ tân dùng chung một tài khoản: tên trên thẻ = người có ca lúc này).
