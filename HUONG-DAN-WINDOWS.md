@@ -7,6 +7,20 @@ Làm lần lượt từng bước, không cần biết lập trình. Mất kho�
 
 > Giấy phép: code chỉ được dùng cho mục đích học tập và đánh giá, không dùng thương mại. Xem file `LICENSE`.
 
+## Cách nhanh (khuyên dùng cho người mới)
+
+Chỉ cần làm 3 việc, không phải gõ lệnh:
+
+1. Cài **Node.js** (bản LTS) từ https://nodejs.org (Bước 1 bên dưới).
+2. Tải mã nguồn dạng ZIP, giải nén ra màn hình nền (Bước 3, Cách B).
+3. Tạo dự án Supabase và chép 3 thông tin (Bước 5), rồi **bấm đúp `CAI-DAT.bat`** và làm theo màn hình.
+
+Từ lần sau chỉ cần **bấm đúp `CHAY-APP.bat`**. Có bản PDF hướng dẫn từng bước kèm hình ảnh, xin người hỗ trợ gửi.
+
+Phần còn lại của file này là cách làm thủ công bằng dòng lệnh, dành cho ai quen dùng PowerShell.
+
+---
+
 ## Bạn cần chuẩn bị
 
 - Máy Windows có internet, trống khoảng 2 GB.
