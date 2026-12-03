@@ -54,6 +54,8 @@ when it is created.
 
 ## Run locally
 
+On Windows with nothing installed, follow the step-by-step guide in Vietnamese: [HUONG-DAN-WINDOWS.md](HUONG-DAN-WINDOWS.md).
+
 Requires Node 22+ and pnpm.
 
 ```bash
