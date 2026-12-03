@@ -9,6 +9,18 @@ The interface is in Vietnamese.
 - **No data loss:** deleting moves a row to the Trash. Every change is written to a change history (`audit_log`).
   A nightly GitHub Actions job backs up the database, and Settings has a JSON backup download.
 
+## Screenshots
+
+Taken on a throwaway branch with fake data.
+
+| Admin overview | Reports (manager) |
+| --- | --- |
+| ![Admin overview](docs/images/overview.png) | ![Reports page seen by a manager](docs/images/reports.png) |
+
+| Teacher: own schedule, read only | Teacher on mobile |
+| --- | --- |
+| ![A teacher sees only their own classes](docs/images/teacher-schedule.png) | <img src="docs/images/teacher-mobile.png" alt="Teacher schedule on a phone" width="280"> |
+
 ## Features
 
 | Area | What it covers |
