@@ -32,5 +32,4 @@ supabase/.branches
 backups/
 legacy/
 .vercel
-.env*
 huong-dan/

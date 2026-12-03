@@ -1,58 +1,112 @@
-# SOUL MUSIC CENTER · Quản lý lớp nhạc
+# SOUL MUSIC CENTER · Music school management
 
-Bản web có database thật của app HTML cũ (`legacy/SOUL_DEMO_3-3.html`): mọi máy đăng nhập thấy cùng một dữ liệu,
-sửa ở máy này máy khác thấy ngay.
+A web app for running a music school: classes, schedules, attendance, students, fees, teacher and staff pay,
+leads, marketing, reports and finance, across several branches. Everyone signs in and sees the same live data.
+The interface is in Vietnamese.
 
-- **Frontend:** Vite + React + Tailwind v4 + shadcn/ui, deploy trên Vercel.
-- **Database + đăng nhập:** Supabase (Postgres, Auth, Realtime, Edge Function `admin-users`).
-- **Không mất dữ liệu:** xoá = chuyển vào Thùng rác; mọi thay đổi ghi vào Lịch sử thay đổi (bảng `audit_log`);
-  sao lưu tự động mỗi đêm bằng GitHub Actions; nút tải file sao lưu JSON trong Cài đặt (mở được bằng app HTML cũ).
+- **Frontend:** Vite, React 19, TypeScript, Tailwind CSS v4, shadcn/ui. Deployed on Vercel.
+- **Backend:** Supabase (Postgres with row-level security, Auth, Realtime, Edge Functions).
+- **No data loss:** deleting moves a row to the Trash. Every change is written to a change history (`audit_log`).
+  A nightly GitHub Actions job backs up the database, and Settings has a JSON backup download.
 
-## Quyền
+## Features
 
-| Vai trò | Được làm |
+| Area | What it covers |
 | --- | --- |
-| Nhân viên | Mọi chức năng: điểm danh, lịch học, học viên, tiềm năng, học phí, giáo viên, nhân viên, báo cáo. Xoá thì vào thùng rác. |
-| Quản trị viên | Thêm: tài khoản, cài đặt, lịch sử thay đổi, thùng rác (khôi phục, xoá hẳn), khôi phục từ file. |
+| Schedule | Weekly class schedule, rooms, one-day time change, makeup classes, free trial lessons |
+| Attendance | Per-session marks, substitute teachers, pay by entered minutes |
+| Students and leads | Student records, learner levels, leads pipeline, marketing events |
+| Fees | Invoices, payments, receipts |
+| People | Teachers (with free-time board), staff, work schedules, check-in and check-out, tasks and KPIs |
+| Reports | Attendance, revenue, enrolment, staff report, clickable figures with drill-down |
+| Finance | Incomes, expenses, pay rates, commissions, payee accounts |
+| Admin | Branches, accounts, settings, change history, trash |
 
-Không ai tự đăng ký được. Quản trị viên tạo tài khoản ở mục **Tài khoản** (email + mật khẩu ban đầu), người dùng tự đổi
-mật khẩu bằng nút chìa khoá ở góc dưới sidebar.
+## Roles
 
-## Chạy trên máy
+Five roles. Access is enforced twice: in the UI (menu and route guard) and in the database (row-level security).
+
+| Role | Can do |
+| --- | --- |
+| **Staff** | Every page except the "Manage" group (Reports, Finance, Branches, Accounts, Settings, History, Trash). Deleting moves rows to the Trash. |
+| **Manager** | Everything staff can, plus Reports. |
+| **Teacher** | Sees only their own teaching schedule (read only) and registers their own free time. Cannot take attendance, and sees no student contacts, fees, pay or other staff. |
+| **Branch admin** | Full rights inside the branches assigned to them, including Finance, Settings, History and Trash. Can create staff, manager and teacher accounts for their own branches. Cannot see other branches or open the Branches page. |
+| **Admin** | Highest role. Sees every branch, manages branches and every account. |
+
+Nobody can sign up on their own. An admin creates accounts under **Accounts** (email plus an initial password), and
+users change their own password from the key button in the sidebar. A teacher account is linked to a teacher record
+when it is created.
+
+## Run locally
+
+Requires Node 22+ and pnpm.
 
 ```bash
 pnpm install
-cp .env.example .env.local   # điền khoá Supabase
+cp .env.example .env.local   # fill in your Supabase keys
 pnpm dev
 ```
 
-## Script
+Other commands:
 
 ```bash
-# Nhập (hoặc nhập lại, không trùng) file sao lưu JSON của app HTML cũ
-node --env-file=.env.local scripts/import-legacy.ts legacy/SOUL-1.json
-
-# Tạo tài khoản quản trị đầu tiên
-node --env-file=.env.local scripts/create-user.ts <email> <mật-khẩu> "<Họ tên>" admin
+pnpm build      # typecheck and production build
+pnpm lint       # oxlint
+pnpm preview    # serve the production build
 ```
+
+Local development talks to whichever Supabase project is in `.env.local`. Use a separate project for experiments.
+
+## Environment variables
+
+| Variable | Where | Notes |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Frontend, Vercel | Public, ends up in the bundle |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Frontend, Vercel | Public (publishable key) |
+| `SUPABASE_URL` | Local scripts only | Never put it on Vercel or GitHub |
+| `SUPABASE_SECRET_KEY` | Local scripts only | Server-side key, keep it secret |
+| `SUPABASE_DB_PASSWORD` | Local scripts only | Used for `supabase db push` and direct SQL |
+
+Never commit `.env.local`. It is git-ignored.
 
 ## Database
 
-- Schema, phân quyền (RLS), trigger lịch sử: `supabase/migrations/`. Áp lên cloud: `supabase db push`.
-- Edge Function quản lý tài khoản: `supabase functions deploy admin-users --use-api`.
-- Cấu hình Auth (tắt tự đăng ký): `supabase/config.toml` → `supabase config push`.
+- Schema, row-level security, history triggers and the `load_branch` loader: `supabase/migrations/`, applied in
+  timestamp order. Apply to a linked project with `supabase db push`.
+- Edge Functions: `supabase/functions/admin-users` (account management, role and branch rules) and `post-stats`.
+  Deploy with `supabase functions deploy admin-users --use-api`.
+- Auth settings (sign-up disabled): `supabase/config.toml`, applied with `supabase config push`.
 
-## Sao lưu tự động
+## Scripts
 
-1. Đưa repo lên GitHub (để private: repo có `legacy/` trong `.gitignore`, dữ liệu thật không lên).
-2. Supabase Dashboard → **Connect** → chép chuỗi **Session pooler**, thay `[YOUR-PASSWORD]`.
-3. `gh secret set SUPABASE_DB_URL` rồi dán chuỗi đó.
-4. Actions → **Sao lưu database** → Run workflow để thử. Sau đó chạy mỗi đêm 1:00, file giữ 90 ngày.
+```bash
+# Create the first admin account
+node --env-file=.env.local scripts/create-user.ts <email> <password> "<Full name>" admin
+
+# Roles: admin | branch_admin | manager | staff | teacher
+# A teacher account also needs a teacher link, set later under Accounts.
+
+# Import (or re-import without duplicates) a JSON backup from the old single-file HTML app
+node --env-file=.env.local scripts/import-legacy.ts <backup.json> [branch-id]
+```
+
+## Automatic backup
+
+1. Push the repo to GitHub (keep it private if it points at real school data).
+2. In the Supabase dashboard open **Connect** and copy the **Session pooler** connection string.
+3. Run `gh secret set SUPABASE_DB_URL` and paste it.
+4. Actions, then **Sao lưu database**, then Run workflow to test. It then runs every night at 01:00 (Vietnam time)
+   and keeps files for 90 days.
+
+Restore with `pg_restore --clean --if-exists --no-owner -d "<connection string>" public.dump`.
 
 ## Deploy
 
-```bash
-vercel deploy --prod
-```
+The frontend deploys to Vercel on every push to `main`. Only `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_PUBLISHABLE_KEY` are needed there. Migrations and Edge Functions are applied by hand with the
+Supabase CLI, not by the Vercel build.
 
-Biến môi trường trên Vercel chỉ cần `VITE_SUPABASE_URL` và `VITE_SUPABASE_PUBLISHABLE_KEY`.
+## License
+
+All rights reserved unless the owner says otherwise.
