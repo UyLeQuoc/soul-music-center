@@ -1,3 +1,5 @@
+![SOUL MUSIC CENTER](docs/images/banner.png)
+
 # SOUL MUSIC CENTER · Music school management
 
 A web app for running a music school: classes, schedules, attendance, students, fees, teacher and staff pay,
