@@ -1,0 +1,29 @@
+SOUL MUSIC CENTER Source-Available License (non-commercial)
+
+Copyright (c) 2026 UyLeQuoc. All rights reserved.
+
+This is a source-available license. It is not an open source license.
+
+1. What you may do
+   You may read, study and run this software, and make private modifications, for personal learning,
+   evaluation, research or other non-commercial purposes.
+
+2. What you may not do without written permission from the copyright holder
+   a. Use the software, in whole or in part, for any commercial purpose. This includes running it for a business
+      or school, offering it as a paid or free hosted service, and building a commercial product on it.
+   b. Sell, rent, sublicense or otherwise distribute the software or any modified version of it.
+   c. Remove or change this license, the copyright notice or the brand assets (the SOUL name, logo and images
+      in public/brand and docs/images).
+
+3. Commercial licences
+   Commercial use, a licence to the full source, and custom work are available separately. Contact the
+   copyright holder through the GitHub repository.
+
+4. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+   TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+   THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+5. Third-party components
+   Open source dependencies keep their own licences. This license applies only to the code written for this
+   project.

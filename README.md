@@ -123,4 +123,6 @@ Supabase CLI, not by the Vercel build.
 
 ## License
 
-All rights reserved unless the owner says otherwise.
+Source-available, not open source. You may read, study and run the code for non-commercial purposes. Commercial
+use, redistribution and hosting it as a service need written permission. See [LICENSE](LICENSE). A commercial
+licence is available on request.
